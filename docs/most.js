@@ -127,6 +127,7 @@
     get: () => ({status, msg, host: S.cfg?.host || '', at: S.at, wait: S.sent < S.rev}),
     on: f => { subs = f; },
     now: () => sync(),
+    check: async pass => !!S.cfg && (await derive(S.cfg.host, pass)).path === S.cfg.path, // je li to lozinka kojom je uređaj povezan
     async connect(u, pass) { // vraća broj drugih uređaja u bazi
       const host = hostOf(u); if (!host) throw {m: 'To nije adresa Firebase baze. Završava na firebasedatabase.app ili firebaseio.com.'};
       if (pass.trim().length < 10) throw {m: 'Lozinka mora imati barem 10 znakova.'};

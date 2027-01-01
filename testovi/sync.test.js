@@ -1,5 +1,5 @@
 // node testovi/sync.test.js: dva uređaja i lokalna zamjena za Firebase
-const {chromium}=require('playwright'),fs=require('fs'),https=require('https'),P=__dirname+'/../web/';
+const {chromium}=require('playwright'),fs=require('fs'),https=require('https'),P=__dirname+'/../docs/';
 const exe=process.env.CHROME,N=require('./podaci.js')();
 require('child_process').execSync('openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/k.pem -out /tmp/c.pem -days 2 -subj /CN=t 2>/dev/null');
 // zamjena za Firebase: isti REST putovi, pravila i SSE poruke kao u dokumentaciji
@@ -47,6 +47,10 @@ await A.c.setOffline(true);await B.c.setOffline(true);const id=await A.p.evaluat
 await B.p.evaluate(async id=>{const d=(await claude.use('db')).collection();await d.doc('h_'+id).update({goal:4})},id);await wait(300);await A.p.evaluate(async id=>{const d=(await claude.use('db')).collection();await d.doc('h_'+id).delete();await d.doc('l_'+id+'_2026').delete()},id);
 await wait(300);await A.c.setOffline(false);await B.c.setOffline(false);for(const d of[A,B,A,B]){await d.p.evaluate(()=>NavikeSync.now());await wait(500)}
 a=await docs(A);bb=await docs(B);ok('obrisana navika ostaje obrisana',!a['h_'+id]&&!bb['h_'+id]&&S(a)===S(bb));
+// zaboravljen PIN: uklanja se lozinkom za sinkronizaciju, navike ostaju
+await B.p.evaluate(()=>{NavikePin.set()});for(const k of ['1','2','3','4','ok','1','2','3','4'])await B.p.click(`#pin [data-p="${k}"]`);await wait(600);await B.p.evaluate(()=>{const v=h=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>h});document.dispatchEvent(new Event('visibilitychange'))};v(true);localStorage['navike.zadnje']=1;v(false)});await B.p.waitForFunction(()=>document.getElementById('pin').open);
+await B.p.click('#pin [data-p=forgot]');await B.p.fill('#pin input','krivalozinka1');await B.p.click('#pin [data-p=reset]');await B.p.waitForFunction(()=>/nije točna/.test(document.querySelector('.pin-msg').textContent));await B.p.screenshot({path:'/tmp/p4.png'});ok('kriva lozinka ne uklanja PIN',await B.p.evaluate(()=>NavikePin.on()));
+await B.p.fill('#pin input','dugalozinka1');await B.p.click('#pin [data-p=reset]');await B.p.waitForFunction(()=>!document.getElementById('pin').open);ok('točna lozinka uklanja PIN, navike ostaju',await B.p.evaluate(()=>!NavikePin.on()&&document.querySelectorAll('.row,.mrow').length>3));
 // druga lozinka = odvojeni podaci
 let C=await dev(null,pc);ok('druga lozinka ne vidi podatke',/prvi uređaj/.test(await con(C,'nekadrugalozinka'))&&!Object.keys(await docs(C)).some(k=>k[0]==='h'));
 // nadogradnja s verzije 1.0: datoteka je bila obična mapa dokumenata

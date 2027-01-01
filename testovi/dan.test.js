@@ -1,0 +1,19 @@
+// node testovi/dan.test.js: držanje dana u kalendaru
+const {chromium}=require('playwright'),fs=require('fs'),http=require('http'),W=__dirname+'/../docs/',T={html:'text/html',js:'text/javascript',json:'application/json',png:'image/png'},N=JSON.stringify(require('./podaci.js')());
+http.createServer((q,r)=>{let f=q.url.split('?')[0];if(f==='/')f='/index.html';if(!fs.existsSync(W+f)){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':T[f.split('.').pop()]});r.end(fs.readFileSync(W+f))}).listen(8496);
+let bad=0;const ok=(n,v,x='')=>{if(!v)bad++;console.log(v?'ok  ':'LOŠE',n,x)},w=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{const b=await chromium.launch({executablePath:process.env.CHROME}),c=await b.newContext({viewport:{width:393,height:851},deviceScaleFactor:2,isMobile:true,hasTouch:true,colorScheme:'dark',locale:'hr-HR'}),p=await c.newPage(),E=[];p.setDefaultTimeout(5000);p.on('pageerror',e=>E.push(e.message));p.on('console',m=>m.type()==='error'&&E.push(m.text()));
+await p.goto('http://localhost:8496/');await p.waitForSelector('.tpl');await p.evaluate(async N=>{const d=(await claude.use('db')).collection(),o=JSON.parse(N);for(const k in o)await d.doc(k).set(o[k])},N);await p.waitForSelector('.row');
+const s=await c.newCDPSession(p),t=new Date(),iso=new Date(t-t.getTimezoneOffset()*6e4).toISOString().slice(0,10),btn=`.cal [data-d="${iso}"]`,M=()=>p.evaluate(()=>[...document.querySelectorAll('#dmenu button')].map(e=>e.textContent)),en=()=>p.evaluate(iso=>{const u=JSON.parse(localStorage.navike).u['l_voda_'+iso.slice(0,4)];return u?.['d/m'+iso.slice(5,7)+iso.slice(8)]?.[1]},iso);
+const touch=async(sel,ms,dy=0)=>{const r=await p.locator(sel).boundingBox(),x=r.x+r.width/2,y=r.y+r.height/2;await s.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});if(dy)for(let i=1;i<=8;i++){await s.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y+dy*i/8}]});await w(20)}await w(ms);await s.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await w(250)};
+await p.tap('.row:has-text("Voda") .open');await p.locator(btn).scrollIntoViewIfNeeded();
+await touch(btn,650);ok('držanje otvara izbornik',(await M()).length===3,(await M()).join(', '));ok('običan unos se pritom ne otvara',await p.evaluate(()=>!document.getElementById('dlg').open));await p.screenshot({path:'/tmp/d1.png'});
+await p.tap('#dmenu [data-a=d-skip]');await w(300);ok('preskoči',(await en())?.s==='skip');ok('izbornik se zatvorio',(await M()).length===0);
+await touch(btn,650);ok('preskočen dan nudi čišćenje',/Očisti/.test((await M()).join())&&!/Preskoči/.test((await M()).join()),(await M()).join(', '));await p.tap('#dmenu [data-a=d-fail]');await w(300);ok('nije uspjelo',(await en())?.s==='fail');
+await touch(btn,650);await p.tap('#dmenu [data-a=d-clear]');await w(300);ok('očisti',(await en())?.s===''&&!(await en())?.v);
+await touch(btn,650);await p.tap('#dmenu [data-a=note]');await w(300);ok('unos otvara obrazac',await p.evaluate(()=>document.getElementById('dlg').open));await p.fill('#l-v','750');await p.tap('#lform .p');await w(300);ok('upisano 750',(await en())?.v===750);
+await touch(btn,650);await p.goBack();await w(250);ok('Natrag zatvara samo izbornik',(await M()).length===0&&await p.evaluate(()=>document.getElementById('app').classList.contains('open')));
+await touch(btn,650);await p.touchscreen.tap(60,40);await w(250);ok('dodir sa strane zatvara',(await M()).length===0);
+await touch(btn,100);ok('kratak dodir radi kao prije',(await M()).length===0&&await p.evaluate(()=>document.getElementById('dlg').open));await p.evaluate(()=>document.querySelector('#dlg [data-a=shut]').click());await w(200);
+await touch(btn,400,-120);ok('skrolanje preko dana ne otvara izbornik',(await M()).length===0);
+ok('bez grešaka',!E.length,E.join());await b.close();process.exit(bad)})().catch(e=>{console.log('PAD',e.message.slice(0,400));process.exit(1)});

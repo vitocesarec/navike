@@ -1,6 +1,6 @@
-# Netlify objavljuje samo mapu web/, bez koraka izrade
+# Netlify objavljuje samo mapu docs/, bez koraka izrade
 [build]
-  publish = "web"
+  publish = "docs"
   command = ""
 
 [[headers]]

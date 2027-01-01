@@ -109,7 +109,7 @@ r("$('importfile').addEventListener","document.addEventListener('change', e => {
 r("/^(h_[a-z0-9]+|","/^(h_[a-z0-9]+|")
 r("else if (s?.form?.k === 'log')","else if (s?.form?.k === 'log')")
 r("$('importfile').addEventListener","""// tipka Natrag u Android aplikaciji: zatvara dijalog, pa detalje, pa se vraća na Danas
-window.ritamBack = () => { if ($('dlg').open) { shut(); return true; } if (S.sel) { A.close(); return true; } if (S.view !== 'danas' || S.date !== today) { S.date = today; go('danas'); return true; } return false; };
+window.ritamBack = () => { if (dayClose()) return true; if ($('dlg').open) { shut(); return true; } if (S.sel) { A.close(); return true; } if (S.view !== 'danas' || S.date !== today) { S.date = today; go('danas'); return true; } return false; };
 // otvoren je najviše jedan povučeni redak
 document.addEventListener('pointerdown', e => { const t = e.target.closest?.('.row'); document.querySelectorAll('.row').forEach(x => { const o = x.querySelector('.rm').offsetLeft; if (x !== t && Math.abs(x.scrollLeft - o) > 2) x.scrollTo({left: o, behavior: 'smooth'}); }); });
 $('importfile').addEventListener""")
@@ -217,7 +217,29 @@ r("$('timer').innerHTML = h ? `","paint('timer', h ? `");r("data-a=\"tsave\">Spr
 r("const pm = paint('main',","const pm = !(S.sel && last.main?.key === S.view && $('app').classList.contains('open') && innerWidth <= 759) && paint('main',")
 # ---------- povlačenje retka: vlastito praćenje prsta, da redak ne bude zasebna klizna površina (usporava skrolanje) ----------
 a=s.index("// otvoren je najviše jedan povučeni redak");e=s.index("\n",s.index("document.addEventListener('pointerdown', e => { const t = e.target.closest?.('.row')"))
-s=s[:a]+"""// Povlačenje retka. Okomito skrolanje ostaje pregledniku (touch-action: pan-y), a radnje se prikažu tek kad prst krene vodoravno.
+s=s[:a]+"""// Držanje dana u kalendaru navike (na PC-u i desni klik): mali izbornik za preskakanje, neuspjeh i unos
+let hold = null, held = 0, dm = null;
+const dayClose = () => { if (!dm) return false; const b = dm.b; dm.e.remove(); dm = null; b.classList.remove('hd-on'); return true; };
+function dayMenu(b) {
+  dayClose(); const h = habit(b.dataset.id), d = b.dataset.d; if (!h || d > today) return; const e = entry(h, d), it = (a, i, t) => `<button type="button" role="menuitem" data-a="${a}" data-id="${h.id}" data-d="${d}">${ui(i)}${t}</button>`;
+  const m = document.createElement('div'); m.id = 'dmenu'; m.className = 'c' + h.color; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', cap(fmt(d, {day: 'numeric', month: 'long'})));
+  m.innerHTML = `<b>${cap(fmt(d, {weekday: 'long', day: 'numeric', month: 'long'}))}</b>` + (e.s === 'skip' ? '' : it('d-skip', 'skip-forward', 'Preskoči')) + (e.s === 'fail' ? '' : it('d-fail', 'x', QUIT(h) ? 'Posrtaj' : 'Nije uspjelo')) + it('note', 'square-pen', QUIT(h) ? 'Unesi bilješku' : 'Unesi količinu ili bilješku') + (e.v || e.s ? it('d-clear', 'undo-2', 'Očisti dan') : '');
+  $('app').append(m); const r = b.getBoundingClientRect(), w = m.offsetWidth, H = m.offsetHeight, y = r.bottom + 6 + H > innerHeight - 8 ? r.top - 6 - H : r.bottom + 6;
+  m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px'; m.style.top = Math.max(8, y) + 'px'; b.classList.add('hd-on'); dm = {e: m, b}; hist();
+}
+const holdOff = () => { if (hold) clearTimeout(hold.t); hold = null; };
+document.addEventListener('pointerdown', e => {
+  held = 0; if (dm && !e.target.closest?.('#dmenu')) { dayClose(); setTimeout(hist); held = 1; } // dodir pokraj izbornika samo ga zatvara
+  const b = e.target.closest?.('[data-a=cal]'); holdOff(); if (!b || b.disabled || held || e.button) return;
+  hold = {x: e.clientX, y: e.clientY, t: setTimeout(() => { hold = null; held = 1; navigator.vibrate?.(12); dayMenu(b); }, 450)};
+}, true);
+document.addEventListener('pointermove', e => { if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 10) holdOff(); });
+for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, holdOff);
+document.addEventListener('contextmenu', e => { const b = e.target.closest?.('[data-a=cal]'); if (!b) return; e.preventDefault(); holdOff(); if (!dm && !b.disabled) { if (e.pointerType === 'touch') held = 1; dayMenu(b); } });
+document.addEventListener('scroll', () => { if (dayClose()) hist(); }, true); addEventListener('resize', dayClose);
+document.addEventListener('keydown', e => { if (dm && e.key === 'Escape') { e.stopImmediatePropagation(); dayClose(); hist(); } }, true);
+document.addEventListener('click', e => { if (held && e.isTrusted) { held = 0; if (!e.target.closest?.('#dmenu')) { e.stopPropagation(); e.preventDefault(); return; } } if (e.target.closest?.('#dmenu [data-a]')) setTimeout(() => { dayClose(); hist(); }); }, true);
+// Povlačenje retka. Okomito skrolanje ostaje pregledniku (touch-action: pan-y), a radnje se prikažu tek kad prst krene vodoravno.
 let sl = null, opened = null, ox = 0, noClick = 0;
 const moveRow = (r, x) => { ox = x; for (const c of r.children) c.style.transform = `translateX(${x}px)`; };
 const clearRow = r => { r.classList.remove('sl', 'an'); for (const c of r.children) c.style.transform = ''; };
@@ -255,6 +277,8 @@ r("function menu(h) {","""/* Sinkronizacija postoji samo u samostalnoj aplikacij
 const Y = window.NavikeSync, RULES = '{"rules":{"navike":{"$k":{".read":"$k.length == 64",".write":"$k.length == 64"}}}}';
 const syText = y => y.status === 'off' ? '' : y.status === 'wait' ? 'Sinkroniziram…' : y.status === 'ok' ? (y.wait ? 'Šaljem promjene…' : `Sinkronizirano u ${new Date(y.at).toLocaleTimeString('hr-HR', {hour: '2-digit', minute: '2-digit'})}`) : y.msg;
 const syncBox = () => { if (!Y) return ''; const y = Y.get(), off = y.status === 'off'; return `<section class="sec"><h2>Sinkronizacija</h2><p class="soft ${y.status === 'err' ? 'err' : ''}" id="systat" aria-live="polite">${off ? 'Poveži mobitel i PC preko svoje besplatne Firebase baze.' : esc(syText(y))}</p><div class="wrap">${off ? `<button class="btn p" data-a="sync">${ui('refresh-cw')}Poveži uređaj</button>` : `<button class="btn" data-a="ynow">${ui('refresh-cw')}Sinkroniziraj</button><button class="btn" data-a="sync">${ui('settings-2')}Postavke</button>`}</div></section>`; };
+const pinBox = () => { const P = window.NavikePin; if (!P) return ''; const on = P.on(); return `<section class="sec"><h2>Zaključavanje</h2><p class="soft">${on ? 'PIN je uključen na ovom uređaju. Traži se kad otvoriš aplikaciju, osim ako si je napustio na manje od minute.' : 'Zaštiti navike PIN-om na ovom uređaju.'}</p><div class="wrap"><button class="btn" data-a="pinset">${ui('lock')}${on ? 'Promijeni PIN' : 'Postavi PIN'}</button>${on ? '<button class="btn" data-a="pinoff">Isključi</button>' : ''}</div></section>`; };
+window.navikeCrtaj = () => { render(); toast('PIN je uklonjen'); };
 function syncSheet() {
   const y = Y.get(); form = {k: 'sync', v: {url: '', pass: ''}};
   if (y.status !== 'off') return sheet(`<div class="fm">${head('Sinkronizacija')}<p>Ovaj je uređaj povezan s bazom <b style="overflow-wrap:anywhere">${esc(y.host)}</b>.</p><p class="soft">Na drugom uređaju upiši istu adresu i istu lozinku. Ako isti dan iste navike promijeniš na oba uređaja, vrijedi zadnja promjena.</p><footer><button class="btn d" data-a="yoff">Isključi na ovom uređaju</button><button class="btn p" data-a="shut">U redu</button></footer></div>`);
@@ -276,6 +300,8 @@ if (Y) Y.on(() => { const e = $('systat'), y = Y.get(); if (!e) return; if (y.st
 window.navikeGreska = m => toast(m);
 function menu(h) {""")
 r("  shut,\n","""  shut,
+  'd-skip': o => log(habit(o.id), o.d, {s: 'skip'}, 'Preskočeno'), 'd-fail': o => log(habit(o.id), o.d, {s: 'fail'}, QUIT(habit(o.id)) ? 'Posrtaj je zabilježen' : 'Označeno kao neuspjelo'), 'd-clear': o => log(habit(o.id), o.d, {v: 0, s: ''}, 'Dan je očišćen'),
+  pinset: async () => { const was = NavikePin.on(); if (await NavikePin.set()) { render(); toast(was ? 'PIN je promijenjen' : 'PIN je uključen'); } }, pinoff: async () => { if (await NavikePin.off()) { render(); toast('PIN je isključen'); } },
   sync: () => syncSheet(), ynow: () => Y.now(), yoff: () => { Y.off(); shut(); render(); toast('Sinkronizacija je isključena. Navike ostaju na ovom uređaju.'); },
   yshow: () => { const i = $('y-pass'), b = i.closest('form').querySelector('.chk'), on = i.type === 'password'; i.type = on ? 'text' : 'password'; b.setAttribute('aria-checked', on); b.firstChild.innerHTML = on ? ui('check') : ''; },
   yrules: async () => { try { await navigator.clipboard.writeText(RULES); toast('Pravila su kopirana'); } catch { const s = getSelection(); s.selectAllChildren($('y-rules')); toast(document.execCommand('copy') ? 'Pravila su kopirana' : 'Označena su. Kopiraj ih ručno.'); } },
@@ -284,8 +310,10 @@ r("'g-from': 'from'}","'g-from': 'from', 'y-url': 'url', 'y-pass': 'pass'}")
 r("  if (form.k === 'habit') return saveHabit();","  if (form.k === 'habit') return saveHabit();\n  if (form.k === 'sync') return syncGo();")
 # ---------- tipka Natrag kad aplikaciju pokreće Chrome: svaka otvorena razina (dijalog, detalji, drugi ekran) je jedan zapis u povijesti ----------
 r("const go = v => { S.view = v; if (location.hash !== '#' + v) history","const go = v => { S.view = v; if (!window.RITAM_APP && location.hash !== '#' + v) history")
-r("// Povlačenje retka. Okomito","""const PWA = !!window.RITAM_APP && !window.RitamMost; let hd = 0, hw = false, h0 = 0; // h0: dubina zatečena pri pokretanju, da se pri otvaranju nikad ne ide unatrag
-const depth = () => ($('dlg').open ? 1 : 0) + (S.sel ? 1 : 0) + (S.view !== 'danas' || S.date !== today ? 1 : 0);
+r("// Povlačenje retka. Okomito","""// Netlify na besplatnom planu dolje prikazuje svoj natpis: traka se podigne iznad njega
+if (location.hostname.endsWith('.netlify.app')) document.documentElement.classList.add('nf');
+const PWA = !!window.RITAM_APP && !window.RitamMost; let hd = 0, hw = false, h0 = 0; // h0: dubina zatečena pri pokretanju, da se pri otvaranju nikad ne ide unatrag
+const depth = () => (dm ? 1 : 0) + ($('dlg').open ? 1 : 0) + (S.sel ? 1 : 0) + (S.view !== 'danas' || S.date !== today ? 1 : 0);
 function hist() {
   if (!PWA || hw || mode === 'load') return; const w = h0 + depth();
   if (w > hd) while (hd < w) history.pushState({g: ++hd}, ''); else if (w < hd) { hw = true; history.go(w - hd); hd = w; }

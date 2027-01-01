@@ -1,11 +1,11 @@
 // node testovi/web.test.js (treba playwright; CHROME = putanja preglednika, po želji)
 const {chromium}=require('playwright'),fs=require('fs'),http=require('http');
 const exe=process.env.CHROME,N=require('./podaci.js')(),T={html:'text/html',js:'text/javascript',json:'application/json',png:'image/png'};
-let W='/tmp/webt/';fs.rmSync(W,{recursive:true,force:true});fs.cpSync(__dirname+'/../web',W,{recursive:true});
-const srv=http.createServer((q,r)=>{let f=q.url.split('?')[0];if(f==='/')f='/index.html';if(!fs.existsSync(W+f)){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':T[f.split('.').pop()]});r.end(fs.readFileSync(W+f))});srv.listen(8477);
+let W='/tmp/webt/';fs.rmSync(W,{recursive:true,force:true});fs.cpSync(__dirname+'/../docs',W,{recursive:true});
+const srv=http.createServer((q,r)=>{let f=q.url.split('?')[0].replace(/^\/navike/,'')||'/';if(f==='/')f='/index.html';if(!fs.existsSync(W+f)){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':T[f.split('.').pop()]});r.end(fs.readFileSync(W+f))});srv.listen(8477);
 let bad=0;const ok=(n,v,x='')=>{if(!v)bad++;console.log(v?'ok  ':'LOŠE',n,x)},w=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{const b=await chromium.launch({executablePath:exe}),c=await b.newContext({viewport:{width:393,height:851},isMobile:true,hasTouch:true,colorScheme:'dark',locale:'hr-HR',timezoneId:'Europe/Zagreb',userAgent:'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/145.0 Mobile Safari/537.36'});
-const p=await c.newPage(),E=[];p.setDefaultTimeout(6000);p.on('pageerror',e=>E.push(e.message));const U='http://localhost:8477/';await p.goto(U);await p.waitForSelector('.tpl');
+const p=await c.newPage(),E=[];p.setDefaultTimeout(6000);p.on('pageerror',e=>E.push(e.message));const U='http://localhost:8477'+(process.env.BAZA||'/');await p.goto(U);await p.waitForSelector('.tpl');
 const s=await c.newCDPSession(p);await p.evaluate(()=>navigator.serviceWorker.ready);await w(500);
 const ie=await s.send('Page.getInstallabilityErrors');ok('može se instalirati',ie.installabilityErrors.filter(e=>e.errorId!=='in-incognito').length===0,JSON.stringify(ie.installabilityErrors.map(e=>e.errorId)));
 const mf=await s.send('Page.getAppManifest');ok('manifest bez grešaka',!mf.errors.length);
