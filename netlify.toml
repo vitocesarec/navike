@@ -1,0 +1,9 @@
+# Netlify objavljuje samo mapu web/, bez koraka izrade
+[build]
+  publish = "web"
+  command = ""
+
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"

@@ -1,0 +1,119 @@
+/* ---------- Navike i izračuni ----------
+   freq.t: day | days | sum (goal je ukupno u tjednu) | month (goal je ukupno u mjesecu)
+   gh: povijest ciljeva [{to, goal}] - razdoblja do datuma `to` ocjenjuju se starim ciljem */
+const norm = (id, h) => {
+  const lim = h.kind === 'limit', old = h.freq?.t === 'week';
+  const t = old ? 'sum' : (lim ? ['sum', 'month'] : ['days', 'sum', 'month']).includes(h.freq?.t) ? h.freq.t : 'day';
+  const goal = old ? h.freq.n || 3 : h.goal > 0 ? +h.goal : lim ? 0 : 1;
+  return {id, name: String(h.name || 'Navika'), icon: HABIT_ICONS[h.icon] ? h.icon : 'target', color: (h.color | 0) % NC, kind: lim ? 'limit' : 'build',
+    goal, unit: String(h.unit || ''), step: h.step > 0 ? +h.step : 1, freq: {t, days: Array.isArray(h.freq?.days) ? h.freq.days : []},
+    time: TIMES[h.time] ? h.time : 'any', area: String(h.area || ''), start: /^\d{4}-\d\d-\d\d$/.test(h.start) ? h.start : today,
+    gh: (Array.isArray(h.gh) ? h.gh : []).filter(x => /^\d{4}-\d\d-\d\d$/.test(x?.to) && x.goal >= 0).sort((a, b) => a.to < b.to ? -1 : 1),
+    gl: Object.fromEntries(['week', 'month', 'total'].filter(k => h.gl?.[k]?.n > 0).map(k => [k, {n: +h.gl[k].n, m: !lim && h.gl[k].m === 'qty' ? 'qty' : 'days', from: /^\d{4}-\d\d-\d\d$/.test(h.gl[k].from) ? h.gl[k].from : ''}])),
+    archived: !!h.archived, order: +h.order || 0};
+};
+let cache = {};
+const memo = (k, f) => k in cache ? cache[k] : cache[k] = f();
+const all = () => memo('all', () => Object.keys(docs).filter(k => k.startsWith('h_')).map(k => norm(k.slice(2), docs[k])).sort((a, b) => a.order - b.order));
+const active = () => all().filter(h => !h.archived);
+const habit = id => all().find(h => h.id === id);
+const areas = () => [...new Set(active().map(h => h.area).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'hr'));
+const entry = (h, d) => docs[`l_${h.id}_${d.slice(0, 4)}`]?.d?.['m' + d.slice(5, 7) + d.slice(8)] || {};
+const L = h => h.kind === 'limit', PER = h => h.freq.t === 'sum' || h.freq.t === 'month', QUIT = h => L(h) && !h.goal, MON = h => h.freq.t === 'month', ONE = h => h.goal === 1 && !L(h) && !PER(h);
+const m1 = d => d.slice(0, 7) + '-01', mAdd = (d, n) => { const [y, m] = d.split('-').map(Number); return ymd(new Date(y, m - 1 + n, 1)); };
+// razdoblje navike: dan, tjedan (od ponedjeljka) ili mjesec
+const pS = (h, d) => MON(h) ? m1(d) : PER(h) ? mon(d) : d;
+const pAdd = (h, s, n) => MON(h) ? mAdd(s, n) : add(s, PER(h) ? 7 * n : n);
+const pE = (h, s) => add(pAdd(h, s, 1), -1);
+const goalAt = (h, d) => { const s = pS(h, d); return h.gh.find(x => s <= x.to)?.goal ?? h.goal; };
+const sumV = (h, a, b) => { let n = 0; for (let d = a; d <= b; d = add(d, 1)) n += entry(h, d).v || 0; return n; };
+const pVal = (h, d, until) => { const s = pS(h, d); if (!PER(h)) return entry(h, s).v || 0; const e = pE(h, s); return until && until < e ? sumV(h, s, until) : memo(`v${h.id}${s}`, () => sumV(h, s, e)); };
+const over = (h, d) => L(h) && pVal(h, d, d) > goalAt(h, d) + .01;
+const met = (h, d, until) => pVal(h, d, until) >= goalAt(h, d) - .01;
+const done = (h, d) => { const e = entry(h, d); return e.s ? false : L(h) ? d >= h.start && d <= today && !over(h, d) : PER(h) ? e.v > 0 : met(h, d); };
+const frac = (h, d) => entry(h, d).s || QUIT(h) ? 0 : Math.min(1, pVal(h, d, d) / (goalAt(h, d) || 1));
+const due = (h, d) => d >= h.start && (h.freq.t !== 'days' || h.freq.days.includes(dow(d)));
+const state = (h, d) => { const e = entry(h, d); return e.s || (over(h, d) ? 'fail' : done(h, d) ? 'done' : e.v > 0 ? 'part' : due(h, d) ? '' : 'no'); };
+
+/* Učinak navike od a do b. Otvoreno razdoblje (danas, ovaj tjedan) broji se tek kad je cilj ispunjen ili granica prijeđena. */
+const perf = (h, a, b) => memo(`p${h.id}${a}${b}`, () => {
+  const o = {n: 0, ok: 0, sum: 0, total: 0, len: 0, fails: 0, skips: 0, over: 0, peak: 0, cells: []};
+  a = a < h.start ? h.start : a; b = b > today ? today : b;
+  if (a > b) return o;
+  for (let s = pS(h, a); s <= b; s = pAdd(h, s, 1)) {
+    const e = PER(h) ? {} : entry(h, s), v = pVal(h, s), g = goalAt(h, s), open = pE(h, s) >= today;
+    o.total += v; o.peak = Math.max(o.peak, v);
+    if (!PER(h) && !due(h, s) && !v && !e.s) { o.cells.push({s, v, g, r: 0, t: 'no'}); continue; }
+    o.len++;
+    if (e.s === 'skip') { o.skips++; o.cells.push({s, v, g, r: 0, t: 'skip'}); continue; }
+    const bad = e.s === 'fail' || v > g + .01 && L(h), ok = L(h) ? !bad : !e.s && v >= g - .01;
+    const r = L(h) ? +ok : e.s ? 0 : Math.min(1, v / (g || 1));
+    if (bad && L(h)) o.over++;
+    o.cells.push({s, v, g, r, open, t: ok ? L(h) && open ? 'open' : 'done' : open && !bad ? 'open' : v && !L(h) ? 'part' : 'fail'});
+    if (open && (L(h) ? !bad : !ok && e.s !== 'fail')) continue;
+    o.n++; o.sum += r; if (ok) o.ok++; else o.fails++;
+  }
+  o.score = o.n ? o.sum / o.n : null;
+  return o;
+});
+// Nizovi: [{a, b, n}] uzastopna uspješna razdoblja; cur je niz koji još traje
+const streaks = h => memo('s' + h.id, () => {
+  const runs = []; let r = null;
+  for (const c of perf(h, h.start, today).cells) {
+    if (c.t === 'skip' || c.t === 'no' || c.t === 'open') continue;
+    if (c.t === 'done') { if (r) { r.n++; r.b = c.s; } else runs.push(r = {a: c.s, b: c.s, n: 1}); } else r = null;
+  }
+  const best = runs.reduce((m, x) => x.n > m.n ? x : m, {n: 0});
+  return {cur: r ? r.n : 0, best, runs};
+});
+const uw = (h, n) => MON(h) ? pl(n, 'mjesec', 'mjeseca', 'mjeseci') : PER(h) ? pl(n, 'tjedan', 'tjedna', 'tjedana') : pl(n, 'dan', 'dana', 'dana');
+// Dan: dobre dnevne navike (tjedne i mjesečne imaju svoj cilj, preskočene se ne broje)
+const dayScore = (d, hs = active(), key = '') => memo('d' + key + d, () => {
+  let n = 0, k = 0, s = 0;
+  for (const h of hs) if (!L(h) && !PER(h) && due(h, d) && entry(h, d).s !== 'skip') { n++; s += frac(h, d); if (done(h, d)) k++; }
+  return {n, k, p: n ? s / n : null};
+});
+const qty = (h, v) => h.unit === 'h' ? hm(v) : h.unit ? num(v) + ' ' + h.unit : num(v) + ' ' + (v % 1 ? 'puta' : pl(v, 'put', 'puta', 'puta'));
+const per = h => MON(h) ? 'mjesečno' : PER(h) ? 'tjedno' : 'dnevno';
+const freqText = h => QUIT(h) ? 'Prekidam' : L(h) ? `Najviše ${qty(h, h.goal)} ${per(h)}` : PER(h) ? `${qty(h, h.goal)} ${per(h)}` : (h.goal === 1 && !h.unit ? '' : qty(h, h.goal) + ', ') + (h.freq.t === 'days' ? h.freq.days.slice().sort().map(i => DN[i]).join(', ') : h.goal === 1 && !h.unit ? 'Svaki dan' : 'svaki dan');
+const stepText = h => h.unit === 'h' && h.step < 1 ? Math.round(h.step * 60) + ' min' : num(h.step);
+const sd = (s, y) => fmt(s, {day: 'numeric', month: 'short', year: y ? 'numeric' : undefined});
+const span = (h, c) => PER(h) ? MON(h) ? cap(fmt(c, {month: 'long', year: 'numeric'})) : `${sd(c)} – ${sd(pE(h, c))}` : sd(c);
+
+/* ---------- Mjerač vremena ---------- (dokument x_timer, pa radi na svim uređajima) */
+const TIMED = h => !L(h) && (h.unit === 'h' || h.unit === 'min');
+const timer = () => { const t = docs.x_timer; return t?.h && habit(t.h) ? t : null; };
+const elapsed = t => Math.max(0, (t.acc || 0) + (t.on ? Date.now() - t.at : 0));
+const clock = ms => { const s = Math.floor(ms / 1000), h = Math.floor(s / 3600); return (h ? h + ':' : '') + p2(Math.floor(s / 60) % 60) + ':' + p2(s % 60); };
+const setTimer = x => change(() => put('x_timer', {h: '', on: false, acc: 0, at: 0, ...x}));
+function stopTimer(save) {
+  const t = timer(); if (!t) return;
+  const h = habit(t.h), ms = elapsed(t), back = {h: t.h, on: false, acc: ms, at: 0};
+  if (save && ms < 30000) { setTimer({}); return toast('Kraće od pola minute, nije spremljeno', () => setTimer(back)); }
+  setTimer({});
+  if (!save) return toast('Mjerenje je odbačeno', () => setTimer(back));
+  const v = Math.round(ms / 60000) / (h.unit === 'h' ? 60 : 1);
+  log(h, today, {v: Math.round(((entry(h, today).v || 0) + Math.max(v, h.unit === 'h' ? 1 / 60 : 1)) * 1e4) / 1e4, s: ''}, `${h.name}: dodano ${qty(h, v)}`);
+}
+
+/* ---------- Unosi ---------- */
+function log(h, d, patch, msg) {
+  if (d > today) return;
+  const old = entry(h, d), e = {v: old.v || 0, s: old.s || '', n: old.n || '', ...patch}, early = d < h.start && (e.v || e.s);
+  const w = x => put(`l_${h.id}_${d.slice(0, 4)}`, {h: h.id, d: {['m' + d.slice(5, 7) + d.slice(8)]: x}});
+  change(() => { w(e); if (early) put('h_' + h.id, {start: d}); });
+  if (msg) toast(msg, () => change(() => { w({v: old.v || 0, s: old.s || '', n: old.n || ''}); if (early) put('h_' + h.id, {start: h.start}); }));
+}
+function addStep(h, d) {
+  const e = entry(h, d), v = Math.round(((e.v || 0) + h.step) * 1e4) / 1e4;
+  log(h, d, {v, s: ''}, !PER(h) && !L(h) && v >= goalAt(h, d) ? `${h.name}: dovršeno` : `${h.name}: ${qty(h, v)}${d === today ? ' danas' : ''}`);
+}
+function tap(h, d) {
+  if (QUIT(h)) { const f = state(h, d) === 'fail'; return log(h, d, {v: 0, s: f ? '' : 'fail'}, f ? 'Oznaka uklonjena' : 'Zabilježeno. Sutra je novi dan.'); }
+  if (TIMED(h) && d === today && !(done(h, d) && !PER(h))) { const t = timer(); if (t?.h === h.id) return stopTimer(true); if (t) stopTimer(true); return setTimer({h: h.id, on: true, at: Date.now()}); }
+  if (ONE(h)) return done(h, d) ? log(h, d, {v: 0, s: ''}, 'Oznaka uklonjena') : log(h, d, {v: 1, s: ''}, `${h.name}: dovršeno`);
+  if (!PER(h) && !L(h) && done(h, d)) return logSheet(h, d);
+  if (h.unit) return addSheet(h, d);
+  addStep(h, d);
+}
+
