@@ -12,7 +12,7 @@ s=s[:a]+"""   Svaka navika je dokument h_<id>; dnevni unosi su u l_<id>_<godina>
    v = količina, s = '' | 'skip' | 'fail', n = bilješka. x_timer je mjerač koji trenutačno radi.
    kind: 'build' (gradim) ili 'limit' (ograničavam: goal je najviša dopuštena količina, 0 = prestajem) */
 """+s[b:]
-r("sel: null, month: null, range: 7};","sel: null, dm: 'm', dp: '', dt: 'stat', tab: 'good', per: {k: 'all'}, pf: 'all|'};")
+r("sel: null, month: null, range: 7};","sel: null, dm: 'm', dp: '', dt: 'stat', hn: 30, tab: 'good', per: {k: 'all'}, pf: 'all|'};")
 r("  const k = keyOf(document.activeElement);\n  side();","  const k = keyOf(document.activeElement), fid = document.activeElement?.id, sk = {}; document.querySelectorAll('[data-sk]').forEach(e => sk[e.dataset.sk] = e.scrollLeft);\n  side();")
 r("$('detail').scrollTop = t;","$('detail').scrollTop = t;\n  document.querySelectorAll('[data-sk]').forEach(e => e.scrollLeft = sk[e.dataset.sk] ?? (e.dataset.sk === 'chips' ? 0 : 1e5));\n  if (fid && ['pf'].includes(fid)) $(fid)?.focus({preventScroll: true});")
 # obrazac
@@ -50,7 +50,7 @@ r("  range: o => { S.range = +o.n; render(); },","""  gday: o => { S.date = o.d;
   tsave: () => stopTimer(true), tdrop: () => stopTimer(false),
   allp: () => { form.v.all = !form.v.all; drawForm(); },
   note: o => logSheet(habit(o.id), o.d), 'm-un': o => log(habit(o.id), o.d, {s: ''}, 'Oznaka uklonjena'), cnote: o => logSheet(habit(o.id), today), 'm-add': o => { shut(); addStep(habit(o.id), S.date); },""")
-r("S.sel = S.sel === o.id ? null : o.id; S.month = null;","S.sel = S.sel === o.id ? null : o.id; S.dp = ''; S.dm = 'm'; S.dt = 'stat';")
+r("S.sel = S.sel === o.id ? null : o.id; S.month = null;","S.sel = S.sel === o.id ? null : o.id; S.dp = ''; S.dm = 'm'; S.dt = 'stat'; S.hn = 30;")
 a=s.index("  month: o => { S.month");b=s.index("  tap: o =>");s=s[:a]+s[b:]
 a=s.index("  cal: o =>");b=s.index("  more: o =>")
 s=s[:a]+"  cal: o => { const h = habit(o.id), e = entry(h, o.d); if (e.n || !QUIT(h) && (!ONE(h) || e.s)) return logSheet(h, o.d); tap(h, o.d); },\n"+s[b:]
@@ -300,6 +300,8 @@ if (Y) Y.on(() => { const e = $('systat'), y = Y.get(); if (!e) return; if (y.st
 window.navikeGreska = m => toast(m);
 function menu(h) {""")
 r("  shut,\n","""  shut,
+  lmore: () => { S.hn += 60; render(); },
+  ldel: o => { const h = habit(o.id), e = entry(h, o.d); closeRow(); if (o.i === 's') return log(h, o.d, {s: ''}, 'Oznaka je uklonjena'); const l = logs(e), x = l.find(y => y.i === +o.i); if (!x) return; log(h, o.d, {v: r4((e.v || 0) - x.v), e: packLogs(l.filter(y => y !== x))}, `Obrisano: ${qty(h, x.v)}${x.t ? ' u ' + x.t : ''}`); },
   'd-skip': o => log(habit(o.id), o.d, {s: 'skip'}, 'Preskočeno'), 'd-fail': o => log(habit(o.id), o.d, {s: 'fail'}, QUIT(habit(o.id)) ? 'Posrtaj je zabilježen' : 'Označeno kao neuspjelo'), 'd-clear': o => log(habit(o.id), o.d, {v: 0, s: ''}, 'Dan je očišćen'),
   pinset: async () => { const was = NavikePin.on(); if (await NavikePin.set()) { render(); toast(was ? 'PIN je promijenjen' : 'PIN je uključen'); } }, pinoff: async () => { if (await NavikePin.off()) { render(); toast('PIN je isključen'); } },
   sync: () => syncSheet(), ynow: () => Y.now(), yoff: () => { Y.off(); shut(); render(); toast('Sinkronizacija je isključena. Navike ostaju na ovom uređaju.'); },

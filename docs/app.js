@@ -40,7 +40,7 @@ const TPL = [
    Svaka navika je dokument h_<id>; dnevni unosi su u l_<id>_<godina>, polje d.m<MMDD> = {v, s, n}
    v = količina, s = '' | 'skip' | 'fail', n = bilješka. x_timer je mjerač koji trenutačno radi.
    kind: 'build' (gradim) ili 'limit' (ograničavam: goal je najviša dopuštena količina, 0 = prestajem) */
-const S = {view: 'danas', date: now(), f: 'all', fv: '', sel: null, dm: 'm', dp: '', dt: 'stat', tab: 'good', per: {k: 'all'}, pf: 'all|'};
+const S = {view: 'danas', date: now(), f: 'all', fv: '', sel: null, dm: 'm', dp: '', dt: 'stat', hn: 30, tab: 'good', per: {k: 'all'}, pf: 'all|'};
 let server = {}, ops = {}, fly = {}, docs = {}, col = null, ready = false, mode = 'load', busy = {}, form = null, today = now(), desk = null, dl = null;
 let waitReady; const whenReady = new Promise(r => waitReady = r);
 
@@ -179,12 +179,24 @@ function stopTimer(save) {
 }
 
 /* ---------- Unosi ---------- */
+/* Pojedini unosi dana: polje e = ["19:04|500", ...]. Zbroj v i dalje je mjerodavan: ono što nedostaje do v je unos bez vremena
+   (uvoz iz Habitifyja ili starija verzija), a višak se skida od najnovijeg unosa. Vraća [{t, v, i}] od najstarijeg; i = -1 je unos bez zapisa. */
+const r4 = n => Math.round(n * 1e4) / 1e4;
+function logs(e) {
+  const l = (Array.isArray(e.e) ? e.e : []).map((x, i) => { const [t, v] = String(x).split('|'); return {t: /^\d\d:\d\d$/.test(t) ? t : '', v: +v, i}; }).filter(x => x.v > 0);
+  let d = r4((e.v || 0) - l.reduce((n, x) => n + x.v, 0));
+  while (d < 0 && l.length) { const x = l.at(-1), k = Math.min(x.v, -d); x.v = r4(x.v - k); d = r4(d + k); if (!x.v) l.pop(); }
+  return d > 0 ? [{t: '', v: d, i: -1}, ...l] : l;
+}
+const packLogs = l => l.filter(x => x.i !== -1).map(x => `${x.t}|${x.v}`);
 function log(h, d, patch, msg) {
   if (d > today) return;
-  const old = entry(h, d), e = {v: old.v || 0, s: old.s || '', n: old.n || '', ...patch}, early = d < h.start && (e.v || e.s);
+  const old = entry(h, d), e = {v: old.v || 0, s: old.s || '', n: old.n || '', ...patch}, early = d < h.start && (e.v || e.s), up = r4(e.v - (old.v || 0)), x = new Date();
+  if (!patch.e) e.e = packLogs(logs({v: e.v, e: [...packLogs(logs(old)), ...(up > 0 ? [`${d === today ? p2(x.getHours()) + ':' + p2(x.getMinutes()) : ''}|${up}`] : [])]}));
+  if (!e.e.length && !old.e) delete e.e;
   const w = x => put(`l_${h.id}_${d.slice(0, 4)}`, {h: h.id, d: {['m' + d.slice(5, 7) + d.slice(8)]: x}});
   change(() => { w(e); if (early) put('h_' + h.id, {start: d}); });
-  if (msg) toast(msg, () => change(() => { w({v: old.v || 0, s: old.s || '', n: old.n || ''}); if (early) put('h_' + h.id, {start: h.start}); }));
+  if (msg) toast(msg, () => change(() => { w({v: old.v || 0, s: old.s || '', n: old.n || '', ...(e.e ? {e: old.e || []} : {})}); if (early) put('h_' + h.id, {start: h.start}); }));
 }
 function addStep(h, d) {
   const e = entry(h, d), v = Math.round(((e.v || 0) + h.step) * 1e4) / 1e4;
@@ -401,7 +413,7 @@ function progress() {
 }
 
 /* ---------- Popis navika ---------- */
-const VERZIJA = '1.5'; // povećaj pri svakoj objavi
+const VERZIJA = '1.6'; // povećaj pri svakoj objavi
 function manage() {
   const A = active(), R = all().filter(h => h.archived);
   return `<div class="top"><div><h1>Navike</h1><p>${A.length} ${pl(A.length, 'aktivna navika', 'aktivne navike', 'aktivnih navika')}</p></div><button class="btn p" data-a="new">${ui('plus')}Nova</button></div>${notice()}
@@ -442,15 +454,22 @@ function dStat(h) {
   const succ = fold('succ' + fk, 'Uspješnost', `${seg('gs', MON(h) ? GS.slice(2) : PER(h) ? GS.slice(1) : GS, gsOf(h), 'Graf uspješnosti')}${graph(h, h.start, today, true)}`, '', true);
   return `${hero}${gls}${seg('dm', [['m', 'Mjesec'], ['y', 'Godina'], ['t', 'Ukupno']], dm, 'Razdoblje')}${mons ? `<div class="mons" data-sk="mons">${mons}</div>` : ''}<h2 class="pt">${title}</h2>${tiles}${cal}${succ}${chart}${list}`;
 }
+// Povijest unosa: dani od najnovijeg, u danu unosi od najnovijeg; povlačenjem ulijevo unos se briše
+function history_(h) {
+  const D_ = []; Object.keys(docs).filter(k => k.startsWith(`l_${h.id}_`)).forEach(k => { for (const x in docs[k].d || {}) { const e = docs[k].d[x]; if (e.v > 0 || e.s) D_.push([`${k.slice(-4)}-${x.slice(1, 3)}-${x.slice(3)}`, e]); } });
+  D_.sort((a, b) => a[0] < b[0] ? 1 : -1); if (!D_.length) return '<p class="soft" style="margin-top:16px">Još nema unosa. Svaki novi unos pojavit će se ovdje s vremenom.</p>';
+  const r = (d, i, ic, t, time) => `<li class="row lr"><div class="rm">${ui(ic)}<span>${t}</span><small>${time}</small><button class="ib lx" data-a="ldel" data-id="${h.id}" data-d="${d}" data-i="${i}" aria-label="Obriši unos: ${t}${time ? ', ' + time : ''}">${ui('trash-2')}</button></div><div class="sw" aria-hidden="true"><button tabindex="-1" data-a="ldel" data-id="${h.id}" data-d="${d}" data-i="${i}">${ui('trash-2')}Obriši</button></div></li>`;
+  return D_.slice(0, S.hn).map(([d, e]) => { const l = logs(e).reverse(); return `<section class="lh"><h3>${d === today ? 'Danas' : d === add(today, -1) ? 'Jučer' : cap(fmt(d, {weekday: 'short', day: 'numeric', month: 'long', year: d.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric'}))}${l.length > 1 ? `<small>${esc(qty(h, e.v))}</small>` : ''}</h3><ul>${e.s ? r(d, 's', e.s === 'skip' ? 'skip-forward' : 'circle-x', e.s === 'skip' ? 'Preskočeno' : QUIT(h) ? 'Posrtaj' : 'Nije uspjelo', '') : ''}${l.map(x => r(d, x.i, ONE(h) ? 'circle-check' : 'square-pen', ONE(h) && x.v === 1 ? 'Dovršeno' : esc(qty(h, x.v)), x.t)).join('')}</ul></section>`; }).join('') + (D_.length > S.hn ? `<button class="btn" data-a="lmore" style="width:100%;margin-top:14px">Prikaži starije</button>` : '');
+}
 function detail() {
   const h = S.sel && habit(S.sel);
   $('app').classList.toggle('open', !!h);
   if (!h) return paint('detail', '', '');
   const notes = S.dt === 'notes' ? noteList(h) : [], li = (n, v) => v ? `<div><dt>${n}</dt><dd>${esc(v)}</dd></div>` : '';
-  const body = S.dt === 'notes' ? `<button class="btn" data-a="cnote" data-id="${h.id}">${ui('plus')}Bilješka za danas</button>${notes.length ? `<ul class="notes">${notes.map(([d, n]) => `<li><button data-a="note" data-id="${h.id}" data-d="${d}"><small>${fmt(d, {day: 'numeric', month: 'long', year: 'numeric'})}</small>${esc(n)}</button></li>`).join('')}</ul>` : '<p class="soft" style="margin-top:16px">Još nema bilješki. Uz svaki dan možeš zapisati kako je prošlo.</p>'}`
+  const body = S.dt === 'log' ? history_(h) : S.dt === 'notes' ? `<button class="btn" data-a="cnote" data-id="${h.id}">${ui('plus')}Bilješka za danas</button>${notes.length ? `<ul class="notes">${notes.map(([d, n]) => `<li><button data-a="note" data-id="${h.id}" data-d="${d}"><small>${fmt(d, {day: 'numeric', month: 'long', year: 'numeric'})}</small>${esc(n)}</button></li>`).join('')}</ul>` : '<p class="soft" style="margin-top:16px">Još nema bilješki. Uz svaki dan možeš zapisati kako je prošlo.</p>'}`
     : S.dt === 'info' ? `<dl>${li('Vrsta', L(h) ? QUIT(h) ? 'Prekidam' : 'Ograničavam' : 'Gradim')}${li('Cilj', freqText(h))}${li('Područje', h.area)}${li('Početak', fmt(h.start, {day: 'numeric', month: 'long', year: 'numeric'}))}${h.gh.length ? `<div><dt>Prijašnji ciljevi</dt><dd>${[...h.gh].reverse().map(x => `${esc(qty(h, x.goal))} ${per(h)}, do ${sd(x.to, 1)}`).join('<br>')}</dd></div>` : ''}</dl><div class="wrap"><button class="btn" data-a="edit" data-id="${h.id}">${ui('pencil')}Uredi</button><button class="btn" data-a="arch" data-id="${h.id}">${ui(h.archived ? 'archive-restore' : 'archive')}${h.archived ? 'Vrati' : 'Arhiviraj'}</button><button class="btn d" data-a="del" data-id="${h.id}">${ui('trash-2')}Obriši</button></div>` : dStat(h);
   paint('detail', `<div class="dp c${h.color}"><div class="dh"><button class="ib" data-a="close" aria-label="Zatvori detalje">${ui('x')}</button><div></div><button class="ib" data-a="edit" data-id="${h.id}" aria-label="Uredi naviku">${ui('pencil')}</button><button class="ib" data-a="more" data-id="${h.id}" aria-label="Više opcija">${ui('ellipsis')}</button></div>
-  <div class="dt">${ico(h)}<div><h2>${esc(h.name)}</h2><small>${esc(freqText(h))}</small></div></div>${seg('dt', [['stat', 'Napredak'], ['notes', 'Bilješke'], ['info', 'O navici']], S.dt, 'Dio detalja')}${body}</div>`, h.id + S.dt);
+  <div class="dt">${ico(h)}<div><h2>${esc(h.name)}</h2><small>${esc(freqText(h))}</small></div></div>${seg('dt', [['stat', 'Napredak'], ['log', 'Povijest'], ['notes', 'Bilješke'], ['info', 'O navici']], S.dt, 'Dio detalja')}${body}</div>`, h.id + S.dt);
 }
 
 const keyOf = e => e?.dataset?.a && [e.closest('#side,#main,#detail,#tabs')?.id, e.dataset.a, e.dataset.id, e.dataset.d, e.dataset.v, e.dataset.n, e.dataset.f].join('|');
@@ -665,7 +684,7 @@ const A = {
   tsave: () => stopTimer(true), tdrop: () => stopTimer(false),
   allp: () => { form.v.all = !form.v.all; drawForm(); },
   note: o => logSheet(habit(o.id), o.d), 'm-un': o => log(habit(o.id), o.d, {s: ''}, 'Oznaka uklonjena'), cnote: o => logSheet(habit(o.id), today), 'm-add': o => { shut(); addStep(habit(o.id), S.date); },
-  open: o => { S.sel = S.sel === o.id ? null : o.id; S.dp = ''; S.dm = 'm'; S.dt = 'stat'; $('detail').scrollTop = 0; render(); if (S.sel && innerWidth < 1120) $('detail').querySelector('[data-a=close]').focus({preventScroll: true}); },
+  open: o => { S.sel = S.sel === o.id ? null : o.id; S.dp = ''; S.dm = 'm'; S.dt = 'stat'; S.hn = 30; $('detail').scrollTop = 0; render(); if (S.sel && innerWidth < 1120) $('detail').querySelector('[data-a=close]').focus({preventScroll: true}); },
   close: () => { S.sel = null; render(); },
   tap: o => tap(habit(o.id), S.date),
   cal: o => { const h = habit(o.id), e = entry(h, o.d); if (e.n || !QUIT(h) && (!ONE(h) || e.s)) return logSheet(h, o.d); tap(h, o.d); },
@@ -677,6 +696,8 @@ const A = {
   del: o => askDel(habit(o.id)),
   del2: o => { const keys = Object.keys(docs).filter(k => k === 'h_' + o.id || k.startsWith(`l_${o.id}_`)), old = keys.map(k => [k, docs[k]]); shut(); S.sel = null; change(() => keys.forEach(del)); toast('Navika je obrisana', () => change(() => old.forEach(([k, v]) => put(k, v)))); },
   shut,
+  lmore: () => { S.hn += 60; render(); },
+  ldel: o => { const h = habit(o.id), e = entry(h, o.d); closeRow(); if (o.i === 's') return log(h, o.d, {s: ''}, 'Oznaka je uklonjena'); const l = logs(e), x = l.find(y => y.i === +o.i); if (!x) return; log(h, o.d, {v: r4((e.v || 0) - x.v), e: packLogs(l.filter(y => y !== x))}, `Obrisano: ${qty(h, x.v)}${x.t ? ' u ' + x.t : ''}`); },
   'd-skip': o => log(habit(o.id), o.d, {s: 'skip'}, 'Preskočeno'), 'd-fail': o => log(habit(o.id), o.d, {s: 'fail'}, QUIT(habit(o.id)) ? 'Posrtaj je zabilježen' : 'Označeno kao neuspjelo'), 'd-clear': o => log(habit(o.id), o.d, {v: 0, s: ''}, 'Dan je očišćen'),
   pinset: async () => { const was = NavikePin.on(); if (await NavikePin.set()) { render(); toast(was ? 'PIN je promijenjen' : 'PIN je uključen'); } }, pinoff: async () => { if (await NavikePin.off()) { render(); toast('PIN je isključen'); } },
   sync: () => syncSheet(), ynow: () => Y.now(), yoff: () => { Y.off(); shut(); render(); toast('Sinkronizacija je isključena. Navike ostaju na ovom uređaju.'); },

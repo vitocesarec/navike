@@ -97,12 +97,24 @@ function stopTimer(save) {
 }
 
 /* ---------- Unosi ---------- */
+/* Pojedini unosi dana: polje e = ["19:04|500", ...]. Zbroj v i dalje je mjerodavan: ono što nedostaje do v je unos bez vremena
+   (uvoz iz Habitifyja ili starija verzija), a višak se skida od najnovijeg unosa. Vraća [{t, v, i}] od najstarijeg; i = -1 je unos bez zapisa. */
+const r4 = n => Math.round(n * 1e4) / 1e4;
+function logs(e) {
+  const l = (Array.isArray(e.e) ? e.e : []).map((x, i) => { const [t, v] = String(x).split('|'); return {t: /^\d\d:\d\d$/.test(t) ? t : '', v: +v, i}; }).filter(x => x.v > 0);
+  let d = r4((e.v || 0) - l.reduce((n, x) => n + x.v, 0));
+  while (d < 0 && l.length) { const x = l.at(-1), k = Math.min(x.v, -d); x.v = r4(x.v - k); d = r4(d + k); if (!x.v) l.pop(); }
+  return d > 0 ? [{t: '', v: d, i: -1}, ...l] : l;
+}
+const packLogs = l => l.filter(x => x.i !== -1).map(x => `${x.t}|${x.v}`);
 function log(h, d, patch, msg) {
   if (d > today) return;
-  const old = entry(h, d), e = {v: old.v || 0, s: old.s || '', n: old.n || '', ...patch}, early = d < h.start && (e.v || e.s);
+  const old = entry(h, d), e = {v: old.v || 0, s: old.s || '', n: old.n || '', ...patch}, early = d < h.start && (e.v || e.s), up = r4(e.v - (old.v || 0)), x = new Date();
+  if (!patch.e) e.e = packLogs(logs({v: e.v, e: [...packLogs(logs(old)), ...(up > 0 ? [`${d === today ? p2(x.getHours()) + ':' + p2(x.getMinutes()) : ''}|${up}`] : [])]}));
+  if (!e.e.length && !old.e) delete e.e;
   const w = x => put(`l_${h.id}_${d.slice(0, 4)}`, {h: h.id, d: {['m' + d.slice(5, 7) + d.slice(8)]: x}});
   change(() => { w(e); if (early) put('h_' + h.id, {start: d}); });
-  if (msg) toast(msg, () => change(() => { w({v: old.v || 0, s: old.s || '', n: old.n || ''}); if (early) put('h_' + h.id, {start: h.start}); }));
+  if (msg) toast(msg, () => change(() => { w({v: old.v || 0, s: old.s || '', n: old.n || '', ...(e.e ? {e: old.e || []} : {})}); if (early) put('h_' + h.id, {start: h.start}); }));
 }
 function addStep(h, d) {
   const e = entry(h, d), v = Math.round(((e.v || 0) + h.step) * 1e4) / 1e4;
