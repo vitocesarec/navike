@@ -1,5 +1,5 @@
 // node testovi/povijest.test.js: povijest pojedinih unosa
-const {chromium}=require('playwright'),fs=require('fs'),http=require('http'),W=__dirname+'/../docs/',T={html:'text/html',js:'text/javascript',json:'application/json',png:'image/png'};
+const {chromium}=require('playwright'),fs=require('fs'),http=require('http'),W=__dirname+'/../docs/',T={html:'text/html',js:'text/javascript',json:'application/json',png:'image/png',woff2:'font/woff2',txt:'text/plain'};
 http.createServer((q,r)=>{let f=q.url.split('?')[0];if(f==='/')f='/index.html';if(!fs.existsSync(W+f)){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':T[f.split('.').pop()]});r.end(fs.readFileSync(W+f))}).listen(8498);
 const o={};const h=(id,name,goal,unit,step,x={})=>o['h_'+id]={name,icon:'droplet',color:1,kind:'build',goal,unit,step,freq:{t:'day',days:[]},time:'any',area:'',start:'2026-08-01',archived:false,order:Object.keys(o).length,...x};h('voda','Voda',2500,'mL',500);h('cit','Čitanje',1,'',1);h('pr','Prekid',0,'',1,{kind:'limit'});
 o.l_voda_2026={h:'voda',d:{m1116:{v:1500,s:'',n:''},m1117:{v:2000,s:'',n:'b'}}};for(let k=1;k<=31;k++)for(const q of['08','10'])o.l_voda_2026.d['m'+q+String(k).padStart(2,'0')]={v:500,s:'',n:''};o.l_pr_2026={h:'pr',d:{m1110:{v:0,s:'fail',n:''}}};

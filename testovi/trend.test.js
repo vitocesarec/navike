@@ -1,5 +1,5 @@
 // node testovi/trend.test.js: trend prema prethodnom razdoblju, uspoređen s neovisnim izračunom
-const {chromium}=require('playwright'),fs=require('fs'),http=require('http'),W=__dirname+'/../docs/',T={html:'text/html',js:'text/javascript',json:'application/json',png:'image/png'};
+const {chromium}=require('playwright'),fs=require('fs'),http=require('http'),W=__dirname+'/../docs/',T={html:'text/html',js:'text/javascript',json:'application/json',png:'image/png',woff2:'font/woff2',txt:'text/plain'};
 const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,NOW=new Date(2026,10,18,12),day=k=>{const d=new Date(NOW);d.setDate(d.getDate()+k);return iso(d)}; // srijeda 18. 11. 2026.
 const o={},H=(id,name,goal,x={})=>o['h_'+id]={name,icon:'target',color:1,kind:'build',goal,unit:'',step:1,freq:{t:'day',days:[0,1,2,3,4]},time:'any',area:'',start:day(-60),archived:false,order:Object.keys(o).length,...x},L=(id,k,v,s='')=>{const d=day(k);(o[`l_${id}_${d.slice(0,4)}`]??={h:id,d:{}}).d['m'+d.slice(5,7)+d.slice(8)]={v,s,n:''}};
 H('a','Dnevna A',4);H('b','Dnevna B',1);H('t','Tjedna',10,{freq:{t:'sum',days:[]}});H('q','Prekid',0,{kind:'limit'});H('g','Granica',5,{kind:'limit',freq:{t:'sum',days:[]}});H('n','Nova',1,{start:day(-3)});

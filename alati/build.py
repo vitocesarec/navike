@@ -355,6 +355,15 @@ r("function menu(h) {","""/* Sinkronizacija postoji samo u samostalnoj aplikacij
 const Y = window.NavikeSync, RULES = '{"rules":{"navike":{"$k":{".read":"$k.length == 64",".write":"$k.length == 64"}}}}';
 const syText = y => y.status === 'off' ? '' : y.status === 'wait' ? 'Sinkroniziram…' : y.status === 'ok' ? (y.wait ? 'Šaljem promjene…' : `Sinkronizirano u ${new Date(y.at).toLocaleTimeString('hr-HR', {hour: '2-digit', minute: '2-digit'})}`) : y.msg;
 const syncBox = () => { if (!Y) return ''; const y = Y.get(), off = y.status === 'off'; return `<section class="sec"><h2>Sinkronizacija</h2><p class="soft ${y.status === 'err' ? 'err' : ''}" id="systat" aria-live="polite">${off ? 'Poveži mobitel i PC preko svoje besplatne Firebase baze.' : esc(syText(y))}</p><div class="wrap">${off ? `<button class="btn p" data-a="sync">${ui('refresh-cw')}Poveži uređaj</button>` : `<button class="btn" data-a="ynow">${ui('refresh-cw')}Sinkroniziraj</button><button class="btn" data-a="sync">${ui('settings-2')}Postavke</button>`}</div></section>`; };
+// Font i veličina vrijede za ovaj uređaj i čitaju se prije prvog crtanja (index.html)
+const FONTS = [['Onest', 'Onest'], ['Inter', 'Inter'], ['Manrope', 'Manrope'], ['Nunito', 'Nunito'], ['Quicksand', 'Quicksand'], ['Rubik', 'Rubik'], ['Space Grotesk', 'Space Grotesk'], ['Lora', 'Lora'], ['system-ui', 'Font uređaja']], SIZES = [['0.9', 'Mala'], ['1', 'Srednja'], ['1.1', 'Velika'], ['1.2', 'Najveća']];
+const mine = (k, L, d) => { try { const f = localStorage['navike.' + k]; return L.some(x => x[0] === f) ? f : d; } catch { return d; } }, keep = (k, v, d) => { try { v === d ? localStorage.removeItem('navike.' + k) : localStorage['navike.' + k] = v; } catch {} };
+const fontNow = () => mine('font', FONTS, 'Onest'), sizeNow = () => mine('velicina', SIZES, '1');
+const lookBox = () => `<section class="sec look"><h2>Izgled</h2><p class="soft">Vrijedi samo na ovom uređaju.</p><div class="wrap"><button class="btn" data-a="font">${ui('type')}Font: ${FONTS.find(x => x[0] === fontNow())[1]}</button></div>${window.RITAM_APP === 'pc' ? '<p class="soft" style="margin-top:12px">Veličinu na računalu mijenjaš tipkama Ctrl i + ili Ctrl i −.</p>' : `<div class="lb">Veličina${seg('size', SIZES, sizeNow(), 'Veličina prikaza')}</div>`}</section>`;
+function fontSheet() {
+  const c = fontNow();
+  sheet(`<div class="fm">${head('Odaberi font')}<div class="menu plain fonts">${FONTS.map(([k, n], i) => `<button data-a="fonts" data-v="${k}" aria-pressed="${k === c}" style="font-family:${k},system-ui,sans-serif"><span><b>${n}${i ? '' : ' (zadano)'}</b><small>Čitanje 2.500 mL, još 3 dana</small></span>${k === c ? ui('check') : ''}</button>`).join('')}</div></div>`);
+}
 const hh = h => p2(h) + ':00';
 const dayBox = () => `<section class="sec"><h2>Početak dana</h2><p class="soft">${dayH ? `Novi dan počinje u ${hh(dayH)}. Sve što upišeš prije toga računa se u prethodni dan.` : 'Novi dan počinje u ponoć. Ako nešto radiš i nakon ponoći, pomakni ga na kasnije.'}</p><div class="wrap"><button class="btn" data-a="dayh">${ui('moon')}Počinje u ${hh(dayH)}</button></div></section>`;
 function daySheet() {
@@ -389,6 +398,8 @@ r("  shut,\n","""  shut,
   lmore: () => { S.hn += 60; render(); },
   ldel: o => { const h = habit(o.id), e = entry(h, o.d); closeRow(); if (o.i === 's') return log(h, o.d, {s: ''}, 'Oznaka je uklonjena'); const l = logs(e), x = l.find(y => y.i === +o.i); if (!x) return; log(h, o.d, {v: r4((e.v || 0) - x.v), e: packLogs(l.filter(y => y !== x))}, `Obrisano: ${qty(h, x.v)}${x.t ? ' u ' + x.t : ''}`); },
   'd-skip': o => log(habit(o.id), o.d, {s: 'skip'}, 'Preskočeno'), 'd-fail': o => log(habit(o.id), o.d, {s: 'fail'}, QUIT(habit(o.id)) ? 'Posrtaj je zabilježen' : 'Označeno kao neuspjelo'), 'd-clear': o => log(habit(o.id), o.d, {v: 0, s: ''}, 'Dan je očišćen'),
+  font: () => fontSheet(), fonts: o => { keep('font', o.v, 'Onest'); document.documentElement.style.setProperty('--font', o.v); shut(); render(); toast(`Font: ${FONTS.find(x => x[0] === o.v)[1]}`); },
+  size: o => { keep('velicina', o.v, '1'); navikeMjerilo(+o.v, true); render(); setTimeout(() => document.querySelector('.look')?.scrollIntoView({block: 'center'}), 60); },
   dayh: () => daySheet(), dayhs: o => { shut(); change(() => put('x_dan', {h: +o.v})); toast(`Novi dan počinje u ${hh(dayH)}`); },
   pinfp: async () => { const on = NavikePin.fp(), ok = await NavikePin.fpSet(!on), nm = RITAM_APP === 'pc' ? 'Windows Hello' : 'Otisak prsta'; render(); toast(!ok ? `${nm} nije uključen. Pokušaj ponovno.` : `${nm} je ${on ? 'isključen' : 'uključen'}`); },
   pinset: async () => { const was = NavikePin.on(); if (await NavikePin.set()) { render(); toast(was ? 'PIN je promijenjen' : 'PIN je uključen'); } }, pinoff: async () => { if (await NavikePin.off()) { render(); toast('PIN je isključen'); } },
@@ -426,6 +437,14 @@ q('  <nav id="tabs"','  <div id="timer"></div>\n  <nav id="tabs"')
 q(".c7{--c:light-dark(#c8342b,#ff8a80)}",".c7{--c:light-dark(#c8342b,#ff8a80)}.c8{--c:light-dark(#0b7ba6,#5cc8ef)}.c9{--c:light-dark(#657a00,#cfe04a)}.c10{--c:light-dark(#5a628f,#b9c0ee)}.c11{--c:light-dark(#a81fb0,#f08af5)}")
 q(".cols{display:grid;grid-template-columns:repeat(8,1fr)}",".cols{display:grid;grid-template-columns:repeat(6,1fr)}")
 q('content="width=device-width,initial-scale=1"','content="width=device-width,initial-scale=1,interactive-widget=resizes-content"') # tipkovnica smanjuje prostor, pa obrazac ostaje iznad nje
+q('font:16px/1.45 Onest,system-ui','font:16px/1.45 var(--font),system-ui')
+# font i veličina čitaju se prije prvog crtanja; veličina je mjerilo cijele stranice, pa omjeri ostaju isti (samo mobitel)
+q('<style>','''<script>
+function navikeMjerilo(z, sad) { const m = document.querySelector('meta[name=viewport]'), t = 'interactive-widget=resizes-content', c = z === 1 ? 'width=device-width,initial-scale=1,' + t : `initial-scale=${z},minimum-scale=${z},` + t; m.content = sad ? c + `,minimum-scale=${z},maximum-scale=${z}` : c; if (sad) setTimeout(() => m.content = c, 400); }
+try { document.documentElement.style.setProperty('--font', localStorage['navike.font'] || 'Onest'); const z = +localStorage['navike.velicina']; if (z >= .8 && z <= 1.3 && z !== 1) navikeMjerilo(z); } catch {}
+</script>
+<style>''')
+q(':root{color-scheme:light dark;',':root{--font:Onest;-webkit-text-size-adjust:100%;text-size-adjust:100%;color-scheme:light dark;')
 css=open('add.css').read()
 q('<dialog id="dlg">','<style>\n'+css+'</style>\n\n<dialog id="dlg">')
 q("prati nizove,","prati nizove i tjedne ciljeve, mjeri vrijeme,")

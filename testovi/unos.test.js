@@ -1,5 +1,5 @@
 // node testovi/unos.test.js: tipkovnica ne prekriva Spremi, tempo ciljeva, uspješnost po danima u tjednu
-const {chromium}=require('playwright'),fs=require('fs'),http=require('http'),W=__dirname+'/../docs/',T={html:'text/html',js:'text/javascript',json:'application/json',png:'image/png'};
+const {chromium}=require('playwright'),fs=require('fs'),http=require('http'),W=__dirname+'/../docs/',T={html:'text/html',js:'text/javascript',json:'application/json',png:'image/png',woff2:'font/woff2',txt:'text/plain'};
 http.createServer((q,r)=>{let f=q.url.split('?')[0];if(f==='/')f='/index.html';if(!fs.existsSync(W+f)){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':T[f.split('.').pop()]});r.end(fs.readFileSync(W+f))}).listen(8501);
 const o={},H=(id,name,goal,x={})=>o['h_'+id]={name,icon:'target',color:Object.keys(o).length%8,kind:'build',goal,unit:'',step:1,freq:{t:'day',days:[]},time:'any',area:'',start:'2026-10-05',archived:false,order:Object.keys(o).length,...x},R=(v,s='')=>({v,s,n:''}),week={freq:{t:'sum',days:[]}};
 H('jez','Jezik',10,{unit:'h',...week,wd:[0,1,2,3,4,5],gl:{m:{k:'month',n:20,m:'qty',from:''},d:{k:'week',n:5,m:'days',from:''}}});H('set','Šetnja',5,week);H('cit','Čitanje',1);H('tre','Trening',4,week);H('ekr','Ekran',6,{unit:'h',kind:'limit',...week});H('vod','Voda',2500,{unit:'mL',step:250});

@@ -1,5 +1,5 @@
 // node testovi/pocetak.test.js: pomaknut početak dana
-const {chromium}=require('playwright'),fs=require('fs'),http=require('http'),W=__dirname+'/../docs/',T={html:'text/html',js:'text/javascript',json:'application/json',png:'image/png'};
+const {chromium}=require('playwright'),fs=require('fs'),http=require('http'),W=__dirname+'/../docs/',T={html:'text/html',js:'text/javascript',json:'application/json',png:'image/png',woff2:'font/woff2',txt:'text/plain'};
 http.createServer((q,r)=>{let f=q.url.split('?')[0];if(f==='/')f='/index.html';if(!fs.existsSync(W+f)){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':T[f.split('.').pop()]});r.end(fs.readFileSync(W+f))}).listen(8503);
 const H=(name,x={})=>({name,icon:'target',color:1,kind:'build',goal:1,unit:'',step:1,freq:{t:'day',days:[]},time:'any',area:'',start:'2026-10-26',archived:false,order:1,...x}),o={h_cit:H('Čitanje'),h_jez:H('Jezik',{goal:10,unit:'h',freq:{t:'sum',days:[]},order:2})};
 let bad=0;const ok=(n,v,x='')=>{if(!v)bad++;console.log(v?'ok  ':'LOŠE',n,x)},w=ms=>new Promise(r=>setTimeout(r,ms));

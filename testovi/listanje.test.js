@@ -1,5 +1,5 @@
 // node testovi/listanje.test.js: listanje kalendara i tjedna, zbroj unutar mjeseca, neuspjeli dani, ciljevi
-const {chromium}=require('playwright'),fs=require('fs'),http=require('http'),W=__dirname+'/../docs/',T={html:'text/html',js:'text/javascript',json:'application/json',png:'image/png'};
+const {chromium}=require('playwright'),fs=require('fs'),http=require('http'),W=__dirname+'/../docs/',T={html:'text/html',js:'text/javascript',json:'application/json',png:'image/png',woff2:'font/woff2',txt:'text/plain'};
 http.createServer((q,r)=>{let f=q.url.split('?')[0];if(f==='/')f='/index.html';if(!fs.existsSync(W+f)){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':T[f.split('.').pop()]});r.end(fs.readFileSync(W+f))}).listen(8499);
 // danas: srijeda 4. 11. 2026.; 1. 11. je nedjelja, pa tjedan 26. 10. – 1. 11. prelazi iz listopada u studeni
 const o={},H=(id,name,goal,x={})=>o['h_'+id]={name,icon:'target',color:Object.keys(o).length%8,kind:'build',goal,unit:'',step:1,freq:{t:'day',days:[]},time:'any',area:'Zdravlje',start:'2025-12-10',archived:false,order:Object.keys(o).length,...x};

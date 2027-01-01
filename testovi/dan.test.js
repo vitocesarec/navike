@@ -1,5 +1,5 @@
 // node testovi/dan.test.js: držanje dana u kalendaru
-const {chromium}=require('playwright'),fs=require('fs'),http=require('http'),W=__dirname+'/../docs/',T={html:'text/html',js:'text/javascript',json:'application/json',png:'image/png'},N=JSON.stringify(require('./podaci.js')());
+const {chromium}=require('playwright'),fs=require('fs'),http=require('http'),W=__dirname+'/../docs/',T={html:'text/html',js:'text/javascript',json:'application/json',png:'image/png',woff2:'font/woff2',txt:'text/plain'},N=JSON.stringify(require('./podaci.js')());
 http.createServer((q,r)=>{let f=q.url.split('?')[0];if(f==='/')f='/index.html';if(!fs.existsSync(W+f)){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':T[f.split('.').pop()]});r.end(fs.readFileSync(W+f))}).listen(8496);
 let bad=0;const ok=(n,v,x='')=>{if(!v)bad++;console.log(v?'ok  ':'LOŠE',n,x)},w=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{const b=await chromium.launch({executablePath:process.env.CHROME}),c=await b.newContext({viewport:{width:393,height:851},deviceScaleFactor:2,isMobile:true,hasTouch:true,colorScheme:'dark',locale:'hr-HR'}),p=await c.newPage(),E=[];p.setDefaultTimeout(5000);p.on('pageerror',e=>E.push(e.message));p.on('console',m=>m.type()==='error'&&E.push(m.text()));

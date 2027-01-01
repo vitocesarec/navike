@@ -1,5 +1,5 @@
 // node testovi/ciljevi.test.js: poruka pri ispunjenju, povijest cilja, sljedeći cilj
-const {chromium}=require('playwright'),fs=require('fs'),http=require('http'),W=__dirname+'/../docs/',T={html:'text/html',js:'text/javascript',json:'application/json',png:'image/png'};
+const {chromium}=require('playwright'),fs=require('fs'),http=require('http'),W=__dirname+'/../docs/',T={html:'text/html',js:'text/javascript',json:'application/json',png:'image/png',woff2:'font/woff2',txt:'text/plain'};
 http.createServer((q,r)=>{let f=q.url.split('?')[0];if(f==='/')f='/index.html';if(!fs.existsSync(W+f)){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':T[f.split('.').pop()]});r.end(fs.readFileSync(W+f))}).listen(8500);
 const o={},H=(id,name,goal,x={})=>o['h_'+id]={name,icon:'target',color:Object.keys(o).length%8,kind:'build',goal,unit:'',step:1,freq:{t:'day',days:[]},time:'any',area:'',start:'2026-08-31',archived:false,order:Object.keys(o).length,...x},R=(v,s='')=>({v,s,n:''});
 H('jez','Jezik',10,{unit:'h',freq:{t:'sum',days:[]},gl:{month:{n:20,m:'qty',from:''},a:{k:'week',n:6,m:'qty',from:''}}});H('cit','Čitanje',1,{gl:{u:{k:'total',n:3,m:'days',from:''}}});H('pr','Prekid',0,{kind:'limit',start:'2026-10-26',gl:{total:{n:10,m:'days',from:''}}});

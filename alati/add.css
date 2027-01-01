@@ -57,3 +57,13 @@ html.zak #app,html.zak #dlg,html.zak #toast{visibility:hidden!important}#pin{pos
 .runs.wk li{grid-template-columns:34px 1fr auto 74px}.runs.wk b{min-width:56px}.runs.wk em{font-style:normal;color:var(--soft);font-size:13px;text-align:right;white-space:nowrap}.wds{color:var(--ink);margin-top:4px}
 @media(max-width:759px){#dlg{margin-bottom:var(--kb,0px);max-height:calc((100% - var(--kb,0px)) * .96);scroll-padding:70px 0 110px}#dlg .fm:has(>footer){padding-bottom:0}#dlg .fm>footer{position:sticky;bottom:0;z-index:2;background:var(--card);margin:-8px -20px 0;padding:10px 20px 20px}}
 @media(max-width:759px) and (max-height:560px){#dlg .fm{gap:12px;padding-top:12px}#dlg .fm>footer{padding-bottom:10px}}
+/* omjeri popisa: krug 48, naziv 17.5, podtekst 16, kućica 46 x 42, red 79 */
+h1{font-size:26px;letter-spacing:0;line-height:1.2}.top p{font-size:16px}
+.ic{width:48px;height:48px;background:color-mix(in srgb,var(--c) 20%,transparent)}.ic>svg.i{width:25px;height:25px}.ic>svg.r{width:100%;height:100%}
+.row:not(.lr) .rm{padding:0 8px}.row .open{gap:16px;min-height:77px;padding:8px 0}.row .open>span:last-child{min-width:0}.row .open b,.mrow .t b{font-size:17.5px;font-weight:500;line-height:1.25}.row .open small,.mrow .t small{font-size:16px;line-height:1.35}.row .open small{margin-top:4px;gap:2px 10px}.row small svg{width:15px;height:15px}
+.act{min-width:46px;height:42px;border-radius:12px;margin-left:10px;color:var(--blue);font-size:17px}.act span,.act.ck span{min-width:46px;height:42px;padding:0;border:0;border-radius:12px;background:var(--fill)}.act:not(.ck) span{padding:0 6px}.act.on span{background:var(--blue);color:var(--onblue)}.act.bad span{color:var(--soft)}
+.mrow{min-height:79px;gap:16px}
+.week button{font-size:12px;font-weight:500;text-transform:uppercase;border-radius:10px}.dr{font-size:16px}
+#tabs button{font-size:12px}#tabs button:not(.add)>svg{box-sizing:border-box;width:46px;height:27px;padding:2px 11px;border-radius:14px}#tabs button[aria-current]>svg{background:color-mix(in srgb,var(--blue) 18%,transparent)}#tabs .add{width:44px;height:44px}#tabs .add svg{width:24px;height:24px}
+#dlg .fonts button{min-height:62px}.fonts span{text-align:left}.fonts b{display:block;font-size:17.5px;font-weight:500}.fonts small{display:block;font-weight:400;font-size:15px}.look .lb{display:grid;gap:7px;margin-top:14px;font-size:14px;font-weight:600;max-width:440px}.look .lb .seg{display:flex}.look .lb .seg button{flex:1;padding:0 4px}
+.row .open small span+span{font-size:14.5px}

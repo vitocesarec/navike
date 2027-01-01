@@ -1,6 +1,6 @@
 // node testovi/web.test.js (treba playwright; CHROME = putanja preglednika, po želji)
 const {chromium}=require('playwright'),fs=require('fs'),http=require('http');
-const exe=process.env.CHROME,N=require('./podaci.js')(),T={html:'text/html',js:'text/javascript',json:'application/json',png:'image/png'};
+const exe=process.env.CHROME,N=require('./podaci.js')(),T={html:'text/html',js:'text/javascript',json:'application/json',png:'image/png',woff2:'font/woff2',txt:'text/plain'};
 let W='/tmp/webt/';fs.rmSync(W,{recursive:true,force:true});fs.cpSync(__dirname+'/../docs',W,{recursive:true});
 const srv=http.createServer((q,r)=>{let f=q.url.split('?')[0].replace(/^\/navike/,'')||'/';if(f==='/')f='/index.html';if(!fs.existsSync(W+f)){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':T[f.split('.').pop()]});r.end(fs.readFileSync(W+f))});srv.listen(8477);
 let bad=0;const ok=(n,v,x='')=>{if(!v)bad++;console.log(v?'ok  ':'LOŠE',n,x)},w=ms=>new Promise(r=>setTimeout(r,ms));
