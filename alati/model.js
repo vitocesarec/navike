@@ -1,15 +1,16 @@
 /* ---------- Navike i izračuni ----------
    freq.t: day | days | sum (goal je ukupno u tjednu) | month (goal je ukupno u mjesecu)
    gh: povijest ciljeva [{to, goal}] - razdoblja do datuma `to` ocjenjuju se starim ciljem */
+const GKINDS = ['week', 'month', 'year', 'total'];
 const norm = (id, h) => {
   const lim = h.kind === 'limit', old = h.freq?.t === 'week';
   const t = old ? 'sum' : (lim ? ['sum', 'month'] : ['days', 'sum', 'month']).includes(h.freq?.t) ? h.freq.t : 'day';
   const goal = old ? h.freq.n || 3 : h.goal > 0 ? +h.goal : lim ? 0 : 1;
   return {id, name: String(h.name || 'Navika'), icon: HABIT_ICONS[h.icon] ? h.icon : 'target', color: (h.color | 0) % NC, kind: lim ? 'limit' : 'build',
     goal, unit: String(h.unit || ''), step: h.step > 0 ? +h.step : 1, freq: {t, days: Array.isArray(h.freq?.days) ? h.freq.days : []},
-    time: TIMES[h.time] ? h.time : 'any', area: String(h.area || ''), start: /^\d{4}-\d\d-\d\d$/.test(h.start) ? h.start : today,
+    time: TIMES[h.time] ? h.time : 'any', start: /^\d{4}-\d\d-\d\d$/.test(h.start) ? h.start : today,
     gh: (Array.isArray(h.gh) ? h.gh : []).filter(x => /^\d{4}-\d\d-\d\d$/.test(x?.to) && x.goal >= 0).sort((a, b) => a.to < b.to ? -1 : 1),
-    gl: Object.fromEntries(['week', 'month', 'total'].filter(k => h.gl?.[k]?.n > 0).map(k => [k, {n: +h.gl[k].n, m: !lim && h.gl[k].m === 'qty' ? 'qty' : 'days', from: /^\d{4}-\d\d-\d\d$/.test(h.gl[k].from) ? h.gl[k].from : ''}])),
+    gl: Object.fromEntries(Object.keys(h.gl || {}).filter(k => h.gl[k]?.n > 0 && GKINDS.includes(h.gl[k].k || k)).map(k => [k, {k: h.gl[k].k || k, n: +h.gl[k].n, m: !lim && h.gl[k].m === 'qty' ? 'qty' : 'days', from: /^\d{4}-\d\d-\d\d$/.test(h.gl[k].from) ? h.gl[k].from : ''}])),
     archived: !!h.archived, order: +h.order || 0};
 };
 let cache = {};
@@ -17,7 +18,6 @@ const memo = (k, f) => k in cache ? cache[k] : cache[k] = f();
 const all = () => memo('all', () => Object.keys(docs).filter(k => k.startsWith('h_')).map(k => norm(k.slice(2), docs[k])).sort((a, b) => a.order - b.order));
 const active = () => all().filter(h => !h.archived);
 const habit = id => all().find(h => h.id === id);
-const areas = () => [...new Set(active().map(h => h.area).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'hr'));
 const entry = (h, d) => docs[`l_${h.id}_${d.slice(0, 4)}`]?.d?.['m' + d.slice(5, 7) + d.slice(8)] || {};
 const L = h => h.kind === 'limit', PER = h => h.freq.t === 'sum' || h.freq.t === 'month', QUIT = h => L(h) && !h.goal, MON = h => h.freq.t === 'month', ONE = h => h.goal === 1 && !L(h) && !PER(h);
 const m1 = d => d.slice(0, 7) + '-01', mAdd = (d, n) => { const [y, m] = d.split('-').map(Number); return ymd(new Date(y, m - 1 + n, 1)); };

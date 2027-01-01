@@ -41,7 +41,7 @@ r("  range: o => { S.range = +o.n; render(); },","""  gday: o => { S.date = o.d;
   odone: () => { const v = S.view; shut(); if (v !== 'navike') change(() => put('x_prefs', {[v]: 'order'})); },
   fold: o => change(() => put('x_prefs', {cl: {[o.v]: o.n === '1'}})),
   gs: o => change(() => put('x_prefs', {gs: o.v})), pt: o => { $('gcap').textContent = o.v; },
-  goal: o => goalSheet(habit(o.id), o.v), gk: o => { form.v.k = o.v; goalSheet(habit(form.id), '', form.v); }, gm: o => { form.v.m = o.v; goalSheet(habit(form.id), '', form.v); },
+  goal: o => goalSheet(habit(o.id), o.v), gpick: () => sheet(`<div class="fm">${head('Za koju naviku?')}<div class="menu plain">${active().map(h => `<button data-a="goal" data-id="${h.id}" data-v="">${ico(h)}${esc(h.name)}</button>`).join('')}</div></div>`), gk: o => { form.v.k = o.v; goalSheet(habit(form.id), '', form.v); }, gm: o => { form.v.m = o.v; goalSheet(habit(form.id), '', form.v); },
   gdel: () => { const {id, v} = form, h = habit(id), old = h.gl[v.old]; shut(); change(() => put('h_' + id, {gl: {[v.old]: null}})); toast('Cilj je uklonjen', () => change(() => put('h_' + id, {gl: {[v.old]: old}}))); },
   per: () => { form = {k: 'per', v: {k: S.per.k === 'month' || S.per.k === 'year' ? S.per.k : 'days'}}; perSheet(); },
   pk: o => { form.v.k = o.v; perSheet(); },
@@ -83,10 +83,10 @@ function goalPrev() {
   const now = goalNow(h, v.k, {m: v.m, n: 1, from: v.from}); $('g-prev').textContent = n > 0 ? `Sada: ${goalTxt(h, {m: v.m, n}, now)}, ${pct1(now / n)}` : `Sada imaš ${v.m === 'qty' ? qty(h, now) : `${now} ${L(h) ? uw(h, now) : pl(now, 'dan', 'dana', 'dana')}`}`;
 }
 function goalSheet(h, k, v) {
-  const free = goalKinds(h).filter(x => !h.gl[x]), g = k && h.gl[k];
-  form = {k: 'goal', id: h.id, v: v || (g ? {k, old: k, m: g.m, n: inp(g.m === 'qty' ? h : {}, g.n), from: g.from || h.start} : {k: free.includes('total') && L(h) ? 'total' : free[0], old: '', m: goalMeas(h)[0], n: '', from: h.start})}; v = form.v;
-  const kinds = v.old ? [v.old] : free, ms = goalMeas(h);
-  sheet(`<form class="fm c${h.color}" id="gform" novalidate>${head(v.old ? GT[v.old] : 'Novi cilj')}<p class="soft" style="margin-top:-14px">${esc(h.name)}</p>
+  const free = goalKinds(h), g = k && h.gl[k];
+  form = {k: 'goal', id: h.id, v: v || (g ? {k: g.k, old: k, m: g.m, n: inp(g.m === 'qty' ? h : {}, g.n), from: g.from || h.start} : {k: L(h) ? 'total' : MON(h) ? 'month' : 'week', old: '', m: goalMeas(h)[0], n: '', from: h.start})}; v = form.v;
+  const kinds = free, ms = goalMeas(h);
+  sheet(`<form class="fm c${h.color}" id="gform" novalidate>${head(v.old ? 'Uredi cilj' : 'Novi cilj')}<p class="soft" style="margin-top:-14px">${esc(h.name)}</p>
   ${kinds.length > 1 ? seg('gk', kinds.map(x => [x, GT[x].replace(' cilj', '')]), v.k, 'Vrsta cilja') : ''}
   ${ms.length > 1 ? `<div class="lb">Što se broji${seg('gm', [['qty', h.unit ? {h: 'Sati', min: 'Minute'}[h.unit] || esc(h.unit) : 'Koliko puta'], ['days', PER(h) ? 'Aktivni dani' : 'Uspješni dani']], v.m, 'Što se broji')}</div>` : ''}
   <label>Cilj<span class="uv"><input id="g-n" inputmode="decimal" autocomplete="off" placeholder="Npr. 30" value="${esc(v.n)}"><em>${v.m === 'qty' ? esc(h.unit || 'puta') : L(h) ? uw(h, 5) : 'dana'}</em></span></label>
@@ -145,7 +145,7 @@ r("'l-v': 'v', 'l-n': 'n'}[e.target.id]; if (m && form) form.v[m] = e.target.val
 r("  if (form.k === 'per')","""  if (form.k === 'goal') {
     const h = habit(form.id), v = form.v, n = goalNum(h);
     if (!(n > 0)) { $('f-err').textContent = 'Upiši broj veći od 0.'; $('f-err').hidden = false; return; }
-    shut(); change(() => put('h_' + h.id, {gl: {[v.k]: {n, m: v.m, from: v.k === 'total' && v.from > h.start ? v.from : ''}}})); return toast('Cilj je spremljen');
+    shut(); change(() => put('h_' + h.id, {gl: {[v.old || 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7)]: {k: v.k, n, m: v.m, from: v.k === 'total' && v.from > h.start ? v.from : ''}}})); return toast('Cilj je spremljen');
   }
   if (form.k === 'per')""")
 r("  if (form.k === 'per')","""  if (form.k === 'add') {
@@ -162,7 +162,12 @@ r("Brzi unos mora","Korak mora")
 r("  const seg = (k, l, cur) =>","  const fseg = (k, l, cur) =>")
 import re
 s,n=re.subn(r'\n  <div class="lb">Dio dana\$\{.*?\)\}</div>','',s,count=1);assert n==1
-r("  if (S.f === 'area' &&","  if (S.f === 'time') { S.f = 'all'; S.fv = ''; }\n  if (S.pf !== 'all|' && !areas().includes(S.pf.split('|')[1])) S.pf = 'all|';\n  if (S.f === 'area' &&")
+r("  if (S.f === 'area' &&","  if (S.f === 'time') { S.f = 'all'; S.fv = ''; }\n  if (S.f === 'area' &&")
+r("  if (S.f === 'area' && !areas().includes(S.fv)) { S.f = 'all'; S.fv = ''; }\n","")
+# područja se više ne koriste (stari podatak u navici ostaje, ali se ne prikazuje)
+i=s.index('  <label>Područje<input id="f-area"'); j=s.index('</datalist>',i)+len('</datalist>'); s=s[:i].rstrip()+s[j:]
+r("time: v.time, area: v.area.trim(), ","time: v.time, ")
+r("'f-area': 'area', ","")
 i=s.index("function drawForm()");j=s.index("function saveHabit()")
 s=s[:i]+s[i:j].replace("${seg('","${fseg('")+s[j:]
 # ---------- brzina: Intl oblici se stvaraju jednom, a u DOM-u se mijenja samo ono što je drukčije ----------
@@ -239,6 +244,31 @@ document.addEventListener('contextmenu', e => { const b = e.target.closest?.('[d
 document.addEventListener('scroll', () => { if (dayClose()) hist(); }, true); addEventListener('resize', dayClose);
 document.addEventListener('keydown', e => { if (dm && e.key === 'Escape') { e.stopImmediatePropagation(); dayClose(); hist(); } }, true);
 document.addEventListener('click', e => { if (held && e.isTrusted) { held = 0; if (!e.target.closest?.('#dmenu')) { e.stopPropagation(); e.preventDefault(); return; } } if (e.target.closest?.('#dmenu [data-a]')) setTimeout(() => { dayClose(); hist(); }); }, true);
+/* Listanje prstom: kalendar navike (mjesec, godina) i tjedan na vrhu. Susjedna stranica doda se tek kad prst krene vodoravno. */
+const PAGES = {
+  week: n => { const x = add(S.date, 7 * n); return {html: weekPage(x), go: () => { S.date = x; render(); }}; },
+  cal: n => { const h = S.sel && habit(S.sel); if (!h) return null; const y = S.dm === 'y', sp = spOf(h), x = y ? String(+sp + n) : mAdd(sp + '-01', n).slice(0, 7), c = y ? 4 : 7; return x < h.start.slice(0, c) || x > today.slice(0, c) ? null : {html: calPage(h, S.dm, x), go: () => { S.dp = x; render(); chipShow(); }}; }
+};
+const chipShow = () => { const c = document.querySelector('.mons [aria-pressed=true]'), p = c?.parentNode; if (!p) return; const r = c.getBoundingClientRect(), q = p.getBoundingClientRect(); p.scrollBy({left: r.left + r.width / 2 - q.left - q.width / 2, behavior: 'smooth'}); };
+let pg = null, pgDone = null;
+document.addEventListener('pointerdown', e => { pgDone?.(); const el = e.isPrimary && !e.button && e.target.closest?.('.pg'); pg = el ? {el, t: el.firstElementChild, id: e.pointerId, x: e.clientX, y: e.clientY, on: false, v: 0, lx: e.clientX, lt: e.timeStamp, d: 0} : null; });
+document.addEventListener('pointermove', e => {
+  if (!pg || e.pointerId !== pg.id) return; const dx = e.clientX - pg.x, dy = e.clientY - pg.y;
+  if (!pg.on) {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return; if (Math.abs(dx) < Math.abs(dy) || held) { pg = null; return; }
+    pg.on = true; pg.x = e.clientX; pg.w = pg.el.offsetWidth + 16; pg.el.setPointerCapture(pg.id);
+    for (const n of [-1, 1]) { const q = PAGES[pg.el.dataset.pg](n); pg[n] = q; if (q) { const c = document.createElement('div'); c.className = 'pgn ' + (n < 0 ? 'p' : 'n'); c.setAttribute('aria-hidden', 'true'); c.innerHTML = q.html; pg.t.append(c); } } return;
+  }
+  const t = e.timeStamp - pg.lt; if (t > 0) { pg.v = .6 * (e.clientX - pg.lx) / t + .4 * pg.v; pg.lx = e.clientX; pg.lt = e.timeStamp; }
+  pg.d = pg[dx < 0 ? 1 : -1] ? dx : dx * .22; pg.t.style.transform = `translateX(${pg.d}px)`;
+});
+const endPage = e => {
+  if (!pg || e.pointerId !== pg.id) return; const q = pg; pg = null; if (!q.on) return; noClick = e.timeStamp;
+  const aim = q.d + (e.type === 'pointercancel' || e.timeStamp - q.lt > 90 ? 0 : q.v * 170), n = aim < 0 ? 1 : -1, to = e.type === 'pointerup' && q[n] && q.d * aim > 0 && Math.abs(aim) > q.w * .33 ? q[n] : null;
+  q.t.classList.add('an'); q.t.style.transform = `translateX(${to ? -n * q.w : 0}px)`;
+  const end = () => { clearTimeout(tm); pgDone = null; q.t.classList.remove('an'); q.t.style.transform = ''; q.t.querySelectorAll('.pgn').forEach(x => x.remove()); to?.go(); }, tm = setTimeout(end, matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 230); pgDone = end;
+};
+document.addEventListener('pointerup', endPage); document.addEventListener('pointercancel', endPage);
 // Povlačenje retka. Okomito skrolanje ostaje pregledniku (touch-action: pan-y), a radnje se prikažu tek kad prst krene vodoravno.
 let sl = null, opened = null, ox = 0, noClick = 0;
 const moveRow = (r, x) => { ox = x; for (const c of r.children) c.style.transform = `translateX(${x}px)`; };
