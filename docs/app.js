@@ -8,7 +8,9 @@ const p2 = n => String(n).padStart(2, '0');
 const ymd = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
 const D = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const add = (s, n) => { const d = D(s); d.setDate(d.getDate() + n); return ymd(d); };
-const now = () => ymd(new Date());
+// novi dan počinje u dayH sati (dokument x_dan, vrijedi na svim uređajima); ono prije toga pripada prethodnom danu
+let dayH = 0;
+const now = () => { const x = new Date(); if (x.getHours() < dayH) x.setDate(x.getDate() - 1); return ymd(x); };
 const dow = s => (D(s).getDay() + 6) % 7;               // 0 = ponedjeljak
 const mon = s => add(s, -dow(s));
 const DN = ['pon', 'uto', 'sri', 'čet', 'pet', 'sub', 'ned'];
@@ -47,6 +49,8 @@ let waitReady; const whenReady = new Promise(r => waitReady = r);
 const overlay = (base, op) => { if (!op) return base; if (op.del) base = undefined; return op.p ? merge(base || {}, op.p) : base; };
 // vraća true ako se išta promijenilo; izračuni se brišu samo kad se promijene navike ili unosi
 const eq = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+// prijelaz na novi dan ili pomak početka dana
+function newDay() { const n = now(); if (n === today) return false; if (S.date === today) S.date = n; today = n; cache = {}; return true; }
 function rebuild() {
   const old = docs; docs = {};
   for (const id of new Set([...Object.keys(server), ...Object.keys(ops), ...Object.keys(fly)])) {
@@ -55,7 +59,8 @@ function rebuild() {
   }
   const ch = [...new Set([...Object.keys(old), ...Object.keys(docs)])].filter(k => !eq(old[k], docs[k]));
   if (ch.some(k => k[0] !== 'x')) cache = {};
-  return ch.length > 0;
+  dayH = Math.max(0, Math.min(12, docs.x_dan?.h | 0)); const nd = newDay();
+  return nd || ch.length > 0;
 }
 function put(id, p) { const o = ops[id] || {}; ops[id] = {del: o.del, p: merge(o.p || {}, p)}; flush(id); }
 function del(id) { ops[id] = {del: true, p: null}; flush(id); }
@@ -484,13 +489,13 @@ function progress() {
 }
 
 /* ---------- Popis navika ---------- */
-const VERZIJA = '1.9'; // povećaj pri svakoj objavi
+const VERZIJA = '1.10'; // povećaj pri svakoj objavi
 function manage() {
   const A = active(), R = all().filter(h => h.archived);
   return `<div class="top"><div><h1>Navike</h1><p>${A.length} ${pl(A.length, 'aktivna navika', 'aktivne navike', 'aktivnih navika')}</p></div><button class="btn p" data-a="new">${ui('plus')}Nova</button></div>${notice()}
   ${A.length ? (A.length > 1 ? `<button class="btn" data-a="reorder" style="margin-bottom:14px">${ui('arrow-up-down')}Promijeni redoslijed</button>` : '') + A.map(h => `<div class="mrow">${ico(h)}<div class="t"><b>${esc(h.name)}</b><small>${esc(freqText(h))}</small></div><button class="ib" data-a="edit" data-id="${h.id}" aria-label="Uredi: ${esc(h.name)}">${ui('pencil')}</button></div>`).join('') : empty()}
   ${R.length ? `<section class="sec"><h2>Arhiva</h2>${R.map(h => `<div class="mrow">${ico(h)}<div class="t"><b>${esc(h.name)}</b><small>${freqText(h)}</small></div><button class="ib" data-a="arch" data-id="${h.id}" aria-label="Vrati iz arhive: ${esc(h.name)}">${ui('archive-restore')}</button><button class="ib" data-a="del" data-id="${h.id}" aria-label="Obriši: ${esc(h.name)}">${ui('trash-2')}</button></div>`).join('')}</section>` : ''}
-  ${syncBox()}${pinBox()}<section class="sec"><h2>Aplikacija i podaci</h2><p class="soft">${window.RITAM_APP ? `Navike su spremljene na ovom ${RITAM_APP === 'pc' ? 'računalu' : 'mobitelu'}, pa aplikacija radi i bez interneta. Povremeno spremi sigurnosnu kopiju.` : 'Navike su privatne i sinkroniziraju se na svim uređajima na kojima si prijavljen.'}</p><div class="wrap">${desk ? `<button class="btn" data-a="install">${ui('monitor-down')}${desk === 'installed' ? 'Otvori na računalu' : 'Instaliraj na računalo'}</button>` : ''}${dl ? `<button class="btn" data-a="export">${ui('download')}Sigurnosna kopija</button>` : ''}<button class="btn" data-a="import">${ui('upload')}Uvezi kopiju</button><claude-share></claude-share></div>${window.RITAM_APP ? `<p class="soft" style="margin-top:16px">Verzija ${VERZIJA}</p>` : ''}</section>`;
+  ${dayBox()}${syncBox()}${pinBox()}<section class="sec"><h2>Aplikacija i podaci</h2><p class="soft">${window.RITAM_APP ? `Navike su spremljene na ovom ${RITAM_APP === 'pc' ? 'računalu' : 'mobitelu'}, pa aplikacija radi i bez interneta. Povremeno spremi sigurnosnu kopiju.` : 'Navike su privatne i sinkroniziraju se na svim uređajima na kojima si prijavljen.'}</p><div class="wrap">${desk ? `<button class="btn" data-a="install">${ui('monitor-down')}${desk === 'installed' ? 'Otvori na računalu' : 'Instaliraj na računalo'}</button>` : ''}${dl ? `<button class="btn" data-a="export">${ui('download')}Sigurnosna kopija</button>` : ''}<button class="btn" data-a="import">${ui('upload')}Uvezi kopiju</button><claude-share></claude-share></div>${window.RITAM_APP ? `<p class="soft" style="margin-top:16px">Verzija ${VERZIJA}</p>` : ''}</section>`;
 }
 
 /* ---------- Detalji navike ---------- */
@@ -751,6 +756,11 @@ function addSheet(h, d, v) {
 const Y = window.NavikeSync, RULES = '{"rules":{"navike":{"$k":{".read":"$k.length == 64",".write":"$k.length == 64"}}}}';
 const syText = y => y.status === 'off' ? '' : y.status === 'wait' ? 'Sinkroniziram…' : y.status === 'ok' ? (y.wait ? 'Šaljem promjene…' : `Sinkronizirano u ${new Date(y.at).toLocaleTimeString('hr-HR', {hour: '2-digit', minute: '2-digit'})}`) : y.msg;
 const syncBox = () => { if (!Y) return ''; const y = Y.get(), off = y.status === 'off'; return `<section class="sec"><h2>Sinkronizacija</h2><p class="soft ${y.status === 'err' ? 'err' : ''}" id="systat" aria-live="polite">${off ? 'Poveži mobitel i PC preko svoje besplatne Firebase baze.' : esc(syText(y))}</p><div class="wrap">${off ? `<button class="btn p" data-a="sync">${ui('refresh-cw')}Poveži uređaj</button>` : `<button class="btn" data-a="ynow">${ui('refresh-cw')}Sinkroniziraj</button><button class="btn" data-a="sync">${ui('settings-2')}Postavke</button>`}</div></section>`; };
+const hh = h => p2(h) + ':00';
+const dayBox = () => `<section class="sec"><h2>Početak dana</h2><p class="soft">${dayH ? `Novi dan počinje u ${hh(dayH)}. Sve što upišeš prije toga računa se u prethodni dan.` : 'Novi dan počinje u ponoć. Ako nešto radiš i nakon ponoći, pomakni ga na kasnije.'}</p><div class="wrap"><button class="btn" data-a="dayh">${ui('moon')}Počinje u ${hh(dayH)}</button></div></section>`;
+function daySheet() {
+  sheet(`<div class="fm">${head('Kad počinje novi dan?')}<p class="soft" style="margin-top:-14px">Vrijedi na svim povezanim uređajima.</p><div class="menu plain">${[0, 1, 2, 3, 4, 5, 6, 7, 8].map(h => `<button data-a="dayhs" data-v="${h}" aria-pressed="${h === dayH}">${hh(h)}${h ? '' : ', ponoć'}${h === dayH ? ui('check') : ''}</button>`).join('')}</div></div>`);
+}
 const pinBox = () => {
   const P = window.NavikePin; if (!P) return ''; const on = P.on(), fp = on && P.fp(), nm = RITAM_APP === 'pc' ? 'Windows Hello' : 'otisak prsta';
   return `<section class="sec"><h2>Zaključavanje</h2><p class="soft">${!on ? `Zaštiti navike PIN-om na ovom uređaju.${P.can() ? ` Uz PIN možeš uključiti i ${nm}.` : ''}` : `${fp ? `PIN i ${nm} su uključeni` : 'PIN je uključen'} na ovom uređaju. Traži se kad otvoriš aplikaciju, osim ako si je napustio na manje od minute.`}</p><div class="wrap">${on && (fp || P.can()) ? `<button class="btn ${fp ? '' : 'p'}" data-a="pinfp">${ui('fingerprint')}${fp ? 'Isključi' : 'Uključi'} ${nm}</button>` : ''}<button class="btn" data-a="pinset">${ui('lock')}${on ? 'Promijeni PIN' : 'Postavi PIN'}</button>${on ? '<button class="btn" data-a="pinoff">Isključi PIN</button>' : ''}</div></section>`;
@@ -819,6 +829,7 @@ const A = {
   lmore: () => { S.hn += 60; render(); },
   ldel: o => { const h = habit(o.id), e = entry(h, o.d); closeRow(); if (o.i === 's') return log(h, o.d, {s: ''}, 'Oznaka je uklonjena'); const l = logs(e), x = l.find(y => y.i === +o.i); if (!x) return; log(h, o.d, {v: r4((e.v || 0) - x.v), e: packLogs(l.filter(y => y !== x))}, `Obrisano: ${qty(h, x.v)}${x.t ? ' u ' + x.t : ''}`); },
   'd-skip': o => log(habit(o.id), o.d, {s: 'skip'}, 'Preskočeno'), 'd-fail': o => log(habit(o.id), o.d, {s: 'fail'}, QUIT(habit(o.id)) ? 'Posrtaj je zabilježen' : 'Označeno kao neuspjelo'), 'd-clear': o => log(habit(o.id), o.d, {v: 0, s: ''}, 'Dan je očišćen'),
+  dayh: () => daySheet(), dayhs: o => { shut(); change(() => put('x_dan', {h: +o.v})); toast(`Novi dan počinje u ${hh(dayH)}`); },
   pinfp: async () => { const on = NavikePin.fp(), ok = await NavikePin.fpSet(!on), nm = RITAM_APP === 'pc' ? 'Windows Hello' : 'Otisak prsta'; render(); toast(!ok ? `${nm} nije uključen. Pokušaj ponovno.` : `${nm} je ${on ? 'isključen' : 'uključen'}`); },
   pinset: async () => { const was = NavikePin.on(); if (await NavikePin.set()) { render(); toast(was ? 'PIN je promijenjen' : 'PIN je uključen'); } }, pinoff: async () => { if (await NavikePin.off()) { render(); toast('PIN je isključen'); } },
   sync: () => syncSheet(), ynow: () => Y.now(), yoff: () => { Y.off(); shut(); render(); toast('Sinkronizacija je isključena. Navike ostaju na ovom uređaju.'); },
@@ -963,7 +974,7 @@ document.addEventListener('click', e => { if (noClick && e.timeStamp - noClick <
 $('importfile').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   try {
-    const j = JSON.parse(await f.text()), ok = Object.entries(j.docs || {}).filter(([k, v]) => /^(h_[a-z0-9]+|l_[a-z0-9]+_\d{4})$/.test(k) && isObj(v));
+    const j = JSON.parse(await f.text()), ok = Object.entries(j.docs || {}).filter(([k, v]) => /^(h_[a-z0-9]+|l_[a-z0-9]+_\d{4}|x_dan)$/.test(k) && isObj(v));
     if (j.app !== 'ritam' || !ok.length) throw 0;
     change(() => ok.forEach(([k, v]) => put(k, v))); const n = ok.filter(([k]) => k[0] === 'h').length; toast(`Uvezeno: ${n} ${pl(n, 'navika', 'navike', 'navika')}`);
   } catch { toast('Ova datoteka nije sigurnosna kopija aplikacije Navike.'); }
@@ -974,7 +985,7 @@ document.addEventListener('keydown', e => {
   else if (S.view === 'danas' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) A.day({d: add(S.date, e.key === 'ArrowLeft' ? -1 : 1)});
 });
 addEventListener('hashchange', () => { const v = location.hash.slice(1); if (tabs.some(t => t[0] === v) && v !== S.view) go(v); });
-const tick = () => { const n = now(); if (n !== today) { const was = S.date === today; today = n; if (was) S.date = n; cache = {}; render(); } };
+const tick = () => { if (newDay()) render(); };
 setInterval(tick, 30000); document.addEventListener('visibilitychange', tick);
 let rw = innerWidth; addEventListener('resize', () => { if (Math.abs(innerWidth - rw) > 30) { rw = innerWidth; render(); } });
 
