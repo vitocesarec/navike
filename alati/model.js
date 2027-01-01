@@ -10,7 +10,8 @@ const norm = (id, h) => {
     goal, unit: String(h.unit || ''), step: h.step > 0 ? +h.step : 1, freq: {t, days: Array.isArray(h.freq?.days) ? h.freq.days : []},
     time: TIMES[h.time] ? h.time : 'any', start: /^\d{4}-\d\d-\d\d$/.test(h.start) ? h.start : today,
     gh: (Array.isArray(h.gh) ? h.gh : []).filter(x => /^\d{4}-\d\d-\d\d$/.test(x?.to) && x.goal >= 0).sort((a, b) => a.to < b.to ? -1 : 1),
-    gl: Object.fromEntries(Object.keys(h.gl || {}).filter(k => h.gl[k]?.n > 0 && GKINDS.includes(h.gl[k].k || k)).map(k => [k, {k: h.gl[k].k || k, n: +h.gl[k].n, m: !lim && h.gl[k].m === 'qty' ? 'qty' : 'days', from: /^\d{4}-\d\d-\d\d$/.test(h.gl[k].from) ? h.gl[k].from : ''}])),
+    gl: Object.fromEntries(Object.keys(h.gl || {}).filter(k => h.gl[k]?.n > 0 && GKINDS.includes(h.gl[k].k || k)).map(k => [k, {k: h.gl[k].k || k, n: +h.gl[k].n, m: !lim && h.gl[k].m === 'qty' ? 'qty' : 'days', from: /^\d{4}-\d\d-\d\d$/.test(h.gl[k].from) ? h.gl[k].from : '',
+      h: (Array.isArray(h.gl[k].h) ? h.gl[k].h : []).filter(x => /^\d{4}-\d\d-\d\d$/.test(x?.to) && x.n > 0).sort((a, b) => a.to < b.to ? -1 : 1), p: (Array.isArray(h.gl[k].p) ? h.gl[k].p : []).filter(x => x?.n > 0)}])),
     archived: !!h.archived, order: +h.order || 0};
 };
 let cache = {};
@@ -113,7 +114,9 @@ function log(h, d, patch, msg) {
   if (!patch.e) e.e = packLogs(logs({v: e.v, e: [...packLogs(logs(old)), ...(up > 0 ? [`${d === today ? p2(x.getHours()) + ':' + p2(x.getMinutes()) : ''}|${up}`] : [])]}));
   if (!e.e.length && !old.e) delete e.e;
   const w = x => put(`l_${h.id}_${d.slice(0, 4)}`, {h: h.id, d: {['m' + d.slice(5, 7) + d.slice(8)]: x}});
+  const was = metGoals(h);
   change(() => { w(e); if (early) put('h_' + h.id, {start: d}); });
+  const hn = habit(h.id), now = hn ? metGoals(hn).filter(k => !was.includes(k)) : []; if (now.length) celebrate(now.map(k => [hn, k]));
   if (msg) toast(msg, () => change(() => { w({v: old.v || 0, s: old.s || '', n: old.n || '', ...(e.e ? {e: old.e || []} : {})}); if (early) put('h_' + h.id, {start: h.start}); }));
 }
 function addStep(h, d) {

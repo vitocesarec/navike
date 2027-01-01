@@ -41,7 +41,7 @@ r("  range: o => { S.range = +o.n; render(); },","""  gday: o => { S.date = o.d;
   odone: () => { const v = S.view; shut(); if (v !== 'navike') change(() => put('x_prefs', {[v]: 'order'})); },
   fold: o => change(() => put('x_prefs', {cl: {[o.v]: o.n === '1'}})),
   gs: o => change(() => put('x_prefs', {gs: o.v})), pt: o => { $('gcap').textContent = o.v; },
-  goal: o => goalSheet(habit(o.id), o.v), gpick: () => sheet(`<div class="fm">${head('Za koju naviku?')}<div class="menu plain">${active().map(h => `<button data-a="goal" data-id="${h.id}" data-v="">${ico(h)}${esc(h.name)}</button>`).join('')}</div></div>`), gk: o => { form.v.k = o.v; goalSheet(habit(form.id), '', form.v); }, gm: o => { form.v.m = o.v; goalSheet(habit(form.id), '', form.v); },
+  goal: o => o.v ? goalInfo(habit(o.id), o.v) : goalSheet(habit(o.id), ''), gedit: o => goalSheet(habit(o.id), o.v), gnext: o => goalSheet(habit(o.id), o.v, null, true), cele: o => { celeOff(); goalOpen(o.id, o.v); }, gpick: () => sheet(`<div class="fm">${head('Za koju naviku?')}<div class="menu plain">${active().map(h => `<button data-a="goal" data-id="${h.id}" data-v="">${ico(h)}${esc(h.name)}</button>`).join('')}</div></div>`), gk: o => { form.v.k = o.v; goalSheet(habit(form.id), '', form.v); }, gm: o => { form.v.m = o.v; goalSheet(habit(form.id), '', form.v); },
   gdel: () => { const {id, v} = form, h = habit(id), old = h.gl[v.old]; shut(); change(() => put('h_' + id, {gl: {[v.old]: null}})); toast('Cilj je uklonjen', () => change(() => put('h_' + id, {gl: {[v.old]: old}}))); },
   per: () => { form = {k: 'per', v: {k: S.per.k === 'month' || S.per.k === 'year' ? S.per.k : 'days'}}; perSheet(); },
   pk: o => { form.v.k = o.v; perSheet(); },
@@ -80,20 +80,51 @@ $('dlg').addEventListener('keydown', e => { const b = e.target.closest('.hd'), l
 const goalNum = h => { const t = String(form.v.n).trim(); return /^\\d{1,3}(\\.\\d{3})+$/.test(t) ? +t.replace(/\\./g, '') : /^\\d+([.,:]\\d+)?$/.test(t) ? toNum(t) : NaN; };
 function goalPrev() {
   $('f-err').hidden = true; const h = habit(form.id), v = form.v, n = goalNum(h); if (!h) return;
-  const now = goalNow(h, v.k, {m: v.m, n: 1, from: v.from}); $('g-prev').textContent = n > 0 ? `Sada: ${goalTxt(h, {m: v.m, n}, now)}, ${pct1(now / n)}` : `Sada imaš ${v.m === 'qty' ? qty(h, now) : `${now} ${L(h) ? uw(h, now) : pl(now, 'dan', 'dana', 'dana')}`}`;
+  const now = goalNow(h, {k: v.k, m: v.m, n: 1, from: v.from, h: [], p: []}); $('g-prev').textContent = n > 0 ? `Sada: ${goalTxt(h, {m: v.m, n}, now)}, ${pct1(now / n)}` : `Sada imaš ${v.m === 'qty' ? qty(h, now) : `${now} ${L(h) ? uw(h, now) : pl(now, 'dan', 'dana', 'dana')}`}`;
 }
-function goalSheet(h, k, v) {
+// Cilj u detalje: stanje, prošla razdoblja ili datum ispunjenja
+function goalInfo(h, id) {
+  const g = h?.gl[id]; if (!g) return; const b = (a, t, c = '') => `<button class="btn ${c}" data-a="${a}" data-id="${h.id}" data-v="${id}">${t}</button>`; let body, hit = '';
+  if (g.k === 'total') {
+    hit = gOk(goalNow(h, g), g.n) ? goalHit(h, g) : ''; const left = g.n - goalNow(h, g);
+    body = `<p class="soft">${hit ? `Ispunjeno ${fmt(hit, {day: 'numeric', month: 'long', year: 'numeric'})} Možeš postaviti sljedeći, a brojanje se nastavlja.` : `Još ${goalAmt(h, g, r4(left))} do cilja.`}</p>${g.p.length ? `<h3>Prijašnji ispunjeni ciljevi</h3><ul class="gp">${[...g.p].reverse().map(x => `<li>${ui('circle-check')}<span>${goalAmt(h, g, x.n)}</span><small>${x.d ? sd(x.d, 1) : ''}</small></li>`).join('')}</ul>` : ''}`;
+  } else {
+    const P = goalPast(h, g), done = P.slice(1), ok = done.filter(x => x.ok).length, nm = x => g.k === 'year' ? x.s.slice(0, 4) + '.' : g.k === 'month' ? cap(fmt(x.s, {month: 'short', year: 'numeric'})) : `${sd(x.s)} – ${sd(add(x.s, 6))}`;
+    body = done.length ? `<p class="soft">${{week: 'Prošlih tjedana', month: 'Prošlih mjeseci', year: 'Prošlih godina'}[g.k]} ispunjeno: ${ok} od ${done.length}</p><ul class="runs gh">${P.slice(0, 104).map(x => `<li class="${x.ok ? 'ok' : ''}"><span>${x.open ? {week: 'Ovaj tjedan', month: 'Ovaj mjesec', year: 'Ova godina'}[g.k] : nm(x)}</span><div><i style="width:${Math.min(100, x.v / x.n * 100)}%"></i></div><b title="${esc(goalTxt(h, {...g, n: x.n}, x.v))}">${x.ok ? ui('circle-check') : ''}${pct1(x.v / x.n)}</b></li>`).join('')}</ul>` : '<p class="soft">Prošla razdoblja pojavit će se ovdje kad ovo završi.</p>';
+  }
+  sheet(`<div class="fm c${h.color}">${head(h.name)}<div class="gbig">${goalBar(h, g)}</div>${body}<footer>${b('gedit', 'Uredi')}${hit ? b('gnext', 'Postavi sljedeći', 'p') : ''}</footer></div>`);
+}
+const nextGoal = (g) => g.m === 'days' ? [7, 14, 21, 30, 60, 90, 120, 180, 270, 365, 500, 730, 1000].find(x => x > g.n) || g.n + 365 : g.n * 2;
+function goalSheet(h, k, v, next) {
   const free = goalKinds(h), g = k && h.gl[k];
-  form = {k: 'goal', id: h.id, v: v || (g ? {k: g.k, old: k, m: g.m, n: inp(g.m === 'qty' ? h : {}, g.n), from: g.from || h.start} : {k: L(h) ? 'total' : MON(h) ? 'month' : 'week', old: '', m: goalMeas(h)[0], n: '', from: h.start})}; v = form.v;
-  const kinds = free, ms = goalMeas(h);
-  sheet(`<form class="fm c${h.color}" id="gform" novalidate>${head(v.old ? 'Uredi cilj' : 'Novi cilj')}<p class="soft" style="margin-top:-14px">${esc(h.name)}</p>
+  form = {k: 'goal', id: h.id, v: v || (g ? {k: g.k, old: k, m: g.m, n: inp(g.m === 'qty' ? h : {}, next ? nextGoal(g) : g.n), from: g.from || h.start, next: !!next} : {k: L(h) ? 'total' : MON(h) ? 'month' : 'week', old: '', m: goalMeas(h)[0], n: '', from: h.start})}; v = form.v;
+  const kinds = v.next ? [v.k] : free, ms = goalMeas(h);
+  sheet(`<form class="fm c${h.color}" id="gform" novalidate>${head(v.next ? 'Sljedeći cilj' : v.old ? 'Uredi cilj' : 'Novi cilj')}<p class="soft" style="margin-top:-14px">${esc(h.name)}</p>
   ${kinds.length > 1 ? seg('gk', kinds.map(x => [x, GT[x].replace(' cilj', '')]), v.k, 'Vrsta cilja') : ''}
-  ${ms.length > 1 ? `<div class="lb">Što se broji${seg('gm', [['qty', h.unit ? {h: 'Sati', min: 'Minute'}[h.unit] || esc(h.unit) : 'Koliko puta'], ['days', PER(h) ? 'Aktivni dani' : 'Uspješni dani']], v.m, 'Što se broji')}</div>` : ''}
+  ${ms.length > 1 && !v.next ? `<div class="lb">Što se broji${seg('gm', [['qty', h.unit ? {h: 'Sati', min: 'Minute'}[h.unit] || esc(h.unit) : 'Koliko puta'], ['days', PER(h) ? 'Aktivni dani' : 'Uspješni dani']], v.m, 'Što se broji')}</div>` : ''}
   <label>Cilj<span class="uv"><input id="g-n" inputmode="decimal" autocomplete="off" placeholder="Npr. 30" value="${esc(v.n)}"><em>${v.m === 'qty' ? esc(h.unit || 'puta') : L(h) ? uw(h, 5) : 'dana'}</em></span></label>
   <p id="g-prev" class="soft" aria-live="polite" style="margin-top:-8px"></p>
-  ${v.k === 'total' ? `<label>Broji od<input id="g-from" type="date" max="${today}" value="${esc(v.from)}"></label>` : ''}<p class="err" id="f-err" role="alert" hidden></p>
-  <footer>${v.old ? '<button type="button" class="btn d" data-a="gdel">Ukloni</button>' : ''}<button class="btn p">Spremi</button></footer></form>`);
+  ${v.k === 'total' && !v.next ? `<label>Broji od<input id="g-from" type="date" max="${today}" value="${esc(v.from)}"></label>` : ''}<p class="err" id="f-err" role="alert" hidden></p>
+  <footer>${v.old && !v.next ? '<button type="button" class="btn d" data-a="gdel">Ukloni</button>' : ''}<button class="btn p">Spremi</button></footer></form>`);
   goalPrev();
+}
+/* Poruka kad se cilj ispuni: odmah nakon unosa, a za ciljeve koji se ispune protekom dana (npr. 30 dana bez posrtaja) pri otvaranju aplikacije. */
+const SEEN = 'navike.ciljevi', seenL = () => { try { const l = JSON.parse(localStorage.getItem(SEEN)); return Array.isArray(l) ? l : []; } catch { return []; } };
+const seenAdd = l => { try { localStorage.setItem(SEEN, JSON.stringify([...new Set([...seenL(), ...l])].slice(-300))); } catch {} };
+const seenKey = (h, id, n) => `${h}|${id}|${n}`, goalSeen = (hid, id, n) => { const h = habit(hid), g = h?.gl[id]; if (g?.k === 'total' && gOk(goalNow(h, g), g.n)) seenAdd([seenKey(hid, id, n)]); };
+const celeOff = () => { clearTimeout(celeT); $('cele')?.remove(); }; let celeT = 0;
+const goalOpen = (id, v) => { S.sel = id; S.dt = 'stat'; render(); $('detail').scrollTop = 0; if (v && v !== 'base') goalInfo(habit(id), v); };
+function celebrate(l) { // l = [[navika, id cilja]]
+  celeOff(); seenAdd(l.filter(([h, k]) => h.gl[k]?.k === 'total').map(([h, k]) => seenKey(h.id, k, h.gl[k].n)));
+  const e = document.createElement('div'), [h, k] = l[0], calm = matchMedia('(prefers-reduced-motion:reduce)').matches; e.id = 'cele'; e.className = 'c' + h.color; e.setAttribute('role', 'status');
+  e.innerHTML = `<button data-a="cele" data-id="${h.id}" data-v="${k}">${ico(h, 1)}<span><b>${l.length > 1 ? `${l.length} ${pl(l.length, 'cilj ispunjen', 'cilja ispunjena', 'ciljeva ispunjeno')}` : 'Cilj ispunjen'}</b>${l.slice(0, 3).map(([h, k]) => `<small>${esc(h.name)}: ${esc(goalSay(h, k))}</small>`).join('')}</span></button>${calm ? '' : Array.from({length: 26}, (_, i) => `<i class="c${[h.color, 0, 2, 4, 6, 8][i % 6] % NC}" style="--x:${Math.round(Math.random() * 300 - 150)}px;--y:${Math.round(Math.random() * 190 + 60)}px;--r:${Math.round(Math.random() * 720 - 360)}deg;animation-delay:${Math.round(Math.random() * 140)}ms"></i>`).join('')}`;
+  $('app').append(e); navigator.vibrate?.([30, 60, 40]); celeT = setTimeout(celeOff, 5500);
+}
+let watchDay = '';
+function goalWatch() { // ukupni ciljevi loših navika ispune se sami kad dan završi
+  if (document.documentElement.classList.contains('zak')) return setTimeout(goalWatch, 1500);
+  const l = seenL(), now = active().filter(L).flatMap(h => goalsOf(h).filter(([k, g]) => gOk(goalNow(h, g), g.n) && !l.includes(seenKey(h.id, k, g.n))).map(([k, g]) => [h, k, goalHit(h, g)])); if (!now.length) return;
+  seenAdd(now.map(([h, k]) => seenKey(h.id, k, h.gl[k].n))); const n = now.filter(x => x[2] >= add(today, -3)); if (n.length) celebrate(n); // davno ispunjeni se ne javljaju
 }
 const PRE = [7, 14, 28, 60, 90];
 function perSheet() {
@@ -145,7 +176,12 @@ r("'l-v': 'v', 'l-n': 'n'}[e.target.id]; if (m && form) form.v[m] = e.target.val
 r("  if (form.k === 'per')","""  if (form.k === 'goal') {
     const h = habit(form.id), v = form.v, n = goalNum(h);
     if (!(n > 0)) { $('f-err').textContent = 'Upiši broj veći od 0.'; $('f-err').hidden = false; return; }
-    shut(); change(() => put('h_' + h.id, {gl: {[v.old || 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7)]: {k: v.k, n, m: v.m, from: v.k === 'total' && v.from > h.start ? v.from : ''}}})); return toast('Cilj je spremljen');
+    const old = v.old && h.gl[v.old], same = old && old.k === v.k && old.m === v.m, from = v.k === 'total' && v.from > h.start ? v.from : ''; let H = same ? old.h : [], P = same && old.from === from ? old.p : [];
+    if (same && old.n !== n) {
+      if (v.k === 'total') { const d = n > old.n && gOk(goalNow(h, old), old.n) ? goalHit(h, old) : ''; if (d) P = [...P.filter(x => x.n !== old.n), {n: old.n, d}]; }
+      else { const to = add(gS(old, today), -1); if (to >= h.start && H.at(-1)?.to !== to) H = [...H, {to, n: old.n}]; }
+    }
+    const id = v.old || 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), g = {k: v.k, n, m: v.m, from, h: H, p: P}; shut(); change(() => put('h_' + h.id, {gl: {[id]: g}})); goalSeen(h.id, id, n); return toast(v.next ? 'Sljedeći cilj je postavljen' : 'Cilj je spremljen');
   }
   if (form.k === 'per')""")
 r("  if (form.k === 'per')","""  if (form.k === 'add') {
@@ -301,6 +337,7 @@ document.addEventListener('pointerup', endRow); document.addEventListener('point
 // nakon povlačenja nema klika; dodir na otvoreni redak samo ga zatvara
 document.addEventListener('click', e => { if (noClick && e.timeStamp - noClick < 60) { noClick = 0; e.stopPropagation(); return; } noClick = 0; if (opened && e.isTrusted && e.target.closest?.('.rm')?.parentNode === opened) { e.stopPropagation(); closeRow(true); } }, true);"""+s[e:]
 a=s.index("if (pm) { const R = ");e=s.index("\n",a);s=s[:a]+"if (pm) closeRow();"+s[e:]
+r("  if (pm) closeRow();","  if (pm) closeRow();\n  if (watchDay !== today && mode === 'ok') { watchDay = today; setTimeout(goalWatch, 700); }")
 # ---------- ime i sinkronizacija ----------
 s=s.replace('stroke-linecap="round"/></svg>Ritam</div>','stroke-linecap="round"/></svg>Navike</div>').replace("`ritam-navike-${today}.json`","`navike-${today}.json`").replace("sigurnosna kopija Ritma","sigurnosna kopija aplikacije Navike")
 r("function menu(h) {","""/* Sinkronizacija postoji samo u samostalnoj aplikaciji (most.js) */
