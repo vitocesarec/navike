@@ -348,15 +348,25 @@ function period(hs) {
   if (p.k === 'year') return [p.v + '-01-01', p.v + '-12-31', p.v + '.'];
   return [b0, today, 'Od početka'];
 }
+/* Trend: odabrano razdoblje uspoređuje se s jednako dugim razdobljem prije njega. Današnji dan ili tjedan koji još traje ne računa se ni ovdje ni ondje.
+   Mjesec i godina uspoređuju se s istim dijelom prošlog mjeseca, odnosno godine. */
+const trend = (x, y, up, f) => { if (x == null || y == null) return ''; const k = x - y; return Math.abs(k) < .0005 ? '<em class="trn">isto kao prije</em>' : `<em class="trn ${k > 0 === up ? 'gr' : 'red'}" aria-label="${k > 0 === up ? 'bolje' : 'lošije'} za ${f(Math.abs(k))} nego prije">${k > 0 ? '▲' : '▼'} ${f(Math.abs(k))}</em>`; };
+const prevDays = (a, n) => { const m = S.per.k === 'month' ? -1 : S.per.k === 'year' ? -12 : 0, x = m ? mAdd(a, m) : add(a, -n), y = add(x, n - 1); return [x, y < a ? y : add(a, -1)]; };
+function before(h, p, a) { // učinak navike u prethodnom razdoblju ili null kad ga nema
+  if (S.per.k === 'all' || a < h.start && p.cells[0]?.s >= h.start && !PER(h)) return null;
+  const n = p.cells.findLastIndex(c => c.t !== 'open') + 1; if (!n) return null;
+  const s = pS(h, a), [x, y] = PER(h) ? [pAdd(h, s, -n), add(s, -1)] : prevDays(a, n); if (y < h.start) return null;
+  const r = perf(h, x, y); return r.n ? {score: r.score, over: x >= pS(h, h.start) ? r.over : null, ok: x >= h.start ? r.ok : null} : null;
+}
 function card(h, a, b) {
   const p = perf(h, a, b), s = streaks(h), avg = p.len ? p.total / p.len : 0, pr = MON(h) ? 'Mjesečni' : PER(h) ? 'Tjedni' : 'Dnevni';
   const cells = p.cells, top = `<button class="ch" data-a="open" data-id="${h.id}">${ico(h)}<b>${esc(h.name)}</b><span>${PER(h) || L(h) && h.goal ? freqText(h) : `${ui(L(h) ? 'shield-check' : 'flame')}${s.cur} ${uw(h, s.cur)}`}</span></button>`;
-  const head = (n, v, pic) => `<div class="cs"><div><small>${n}</small><strong>${v}</strong></div>${pic}</div>`;
+  const q = before(h, p, a), head = (n, v, pic, t = '') => `<div class="cs"><div><small>${n}</small><strong>${v}</strong>${t}</div>${pic}</div>`;
   let body;
   if (!p.len) body = '<p class="soft">Nema podataka u ovom razdoblju.</p>';
-  else if (QUIT(h)) body = head('Dana bez posrtaja', p.ok, '') + graph(h, a, b) + strip(h, cells) + trio([['Posrtaji', p.over], ['Najdulji niz', `${s.best.n} ${uw(h, s.best.n)}`], ['Uspješnost', p.score == null ? '–' : pct1(p.score)]]);
-  else if (L(h)) body = head(`${cap(pl(5, '', '', MON(h) ? 'mjeseci' : PER(h) ? 'tjedana' : 'dana'))} iznad granice`, p.over, pbars(h, cells.slice(-21))) + graph(h, a, b) + trio([['Uspješnost', p.score == null ? '–' : pct1(p.score)], [`${pr} prosjek`, qty(h, avg)], ['Najviše', qty(h, p.peak)]]);
-  else body = head(`${pr} rezultat`, p.score == null ? '–' : pct1(p.score), PER(h) ? pbars(h, cells.slice(-21)) : '') + graph(h, a, b) + trio([['Ispunjeno', `${p.ok} od ${p.n}`], ['Ukupno', qty(h, p.total)], [`${pr} prosjek`, qty(h, avg)]]) + (PER(h) ? '' : strip(h, cells));
+  else if (QUIT(h)) body = head('Dana bez posrtaja', p.ok, '', trend(p.ok, q?.ok, true, num)) + graph(h, a, b) + strip(h, cells) + trio([['Posrtaji', p.over], ['Najdulji niz', `${s.best.n} ${uw(h, s.best.n)}`], ['Uspješnost', p.score == null ? '–' : pct1(p.score)]]);
+  else if (L(h)) body = head(`${cap(pl(5, '', '', MON(h) ? 'mjeseci' : PER(h) ? 'tjedana' : 'dana'))} iznad granice`, p.over, pbars(h, cells.slice(-21)), trend(p.over, q?.over, false, num)) + graph(h, a, b) + trio([['Uspješnost', p.score == null ? '–' : pct1(p.score)], [`${pr} prosjek`, qty(h, avg)], ['Najviše', qty(h, p.peak)]]);
+  else body = head(`${pr} rezultat`, p.score == null ? '–' : pct1(p.score), PER(h) ? pbars(h, cells.slice(-21)) : '', trend(p.score, q?.score, true, pct1)) + graph(h, a, b) + trio([['Ispunjeno', `${p.ok} od ${p.n}`], ['Ukupno', qty(h, p.total)], [`${pr} prosjek`, qty(h, avg)]]) + (PER(h) ? '' : strip(h, cells));
   return `<article class="card c${h.color}">${top}${body}${goalsOf(h).map(([k, g]) => goalBar(h, k, g)).join('')}</article>`;
 }
 function progress() {
@@ -364,15 +374,16 @@ function progress() {
   if (!every.length) return `<div class="top"><div><h1>Napredak</h1></div></div>${notice()}${empty()}`;
   const good = S.tab === 'good', base = every.filter(h => good !== L(h)), [f, fv] = S.pf.split('|'), hs = good ? base.filter(h => inF(h, f, fv)) : base, [a, b, txt] = period(base), e = b > today ? today : b;
   const ar = areas(), head = `<div class="top"><div><h1>Napredak</h1></div></div>${notice()}${seg('tab', [['good', 'Dobre navike'], ['bad', 'Loše navike']], S.tab, 'Vrsta navika')}
-  <div class="pick"><button class="btn" data-a="per">${ui('calendar')}${txt}</button>${sortBtn('napredak').replace('srt', 'btn')}${good && ar.length ? selBox('pf', [['all|', 'Sve navike'], ...ar.map(x => ['area|' + x, x])], S.pf, 'Filtar navika') : ''}</div>`, gsel = `<div class="gsel"><span>Grafovi uspješnosti</span>${seg('gs', GS, gsOf(), 'Grafovi uspješnosti')}</div>`;
+  <div class="pick"><button class="btn" data-a="per">${ui('calendar')}${txt}</button>${sortBtn('napredak').replace('srt', 'btn')}${good && ar.length ? selBox('pf', [['all|', 'Sve navike'], ...ar.map(x => ['area|' + x, x])], S.pf, 'Filtar navika') : ''}</div>${S.per.k === 'all' ? '' : `<p class="soft trc">Strelice uspoređuju s ${{month: 'istim dijelom prošlog mjeseca', year: 'istim dijelom prošle godine'}[S.per.k] || 'jednako dugim razdobljem prije'}.</p>`}`, gsel = `<div class="gsel"><span>Grafovi uspješnosti</span>${seg('gs', GS, gsOf(), 'Grafovi uspješnosti')}</div>`;
   if (!hs.length) return head + `<div class="empty"><h2>${good ? 'Ovdje nema navika' : 'Nemaš loših navika na popisu'}</h2><p class="soft">${good ? 'Odaberi drugi filtar.' : 'Dodaj naviku i odaberi „Ograničavam ili prekidam”.'}</p></div>`;
   const days = []; for (let d = a; d <= e; d = add(d, 1)) days.push(d);
   if (good) {
-    const ds = d => dayScore(d, hs, S.pf), sc = days.map(d => [d, ds(d)]).filter(([d, s]) => s.n && !(d === today && s.p < 1)), avg = sc.length ? sc.reduce((t, [, s]) => t + s.p, 0) / sc.length : null;
+    const daily0 = hs.filter(h => !PER(h)), ds = d => dayScore(d, hs, S.pf), sc = days.map(d => [d, ds(d)]).filter(([d, s]) => s.n && !(d === today && s.p < 1)), avg = sc.length ? sc.reduce((t, [, s]) => t + s.p, 0) / sc.length : null;
+    const pv = (() => { if (S.per.k === 'all' || !sc.length || !daily0.length) return null; const n = Math.round((D(sc.at(-1)[0]) - D(a)) / 864e5) + 1, [x, y] = prevDays(a, n), l = []; for (let d = x; d <= y; d = add(d, 1)) { const s = ds(d); if (s.n) l.push(s.p); } return l.length ? l.reduce((t, k) => t + k, 0) / l.length : null; })();
     const z = sc.filter(([, s]) => !s.p).length, w = sc.filter(([, s]) => s.k === s.n).length, part = sc.length - z - w;
     const goals = hs.filter(PER), daily = hs.filter(h => !PER(h)), ord = l => sorted(l, 'napredak', h => perf(h, a, b).score);
     return head + (daily.length ? `${heat(a, b, d => { const s = ds(d); return s.p ? [`color-mix(in srgb,var(--blue) ${Math.round(20 + s.p * 80)}%,var(--fill))`, `${s.k} od ${s.n}`] : ['', s.n ? `0 od ${s.n}` : 'bez navika']; }, 'hg', 6)}
-    <article class="card c0"><div class="cs"><div><small>Prosječni dnevni rezultat</small><strong>${avg == null ? '–' : pct1(avg)}</strong></div>${spark(squeeze(sc.map(x => x[1].p)))}</div>
+    <article class="card c0"><div class="cs"><div><small>Prosječni dnevni rezultat</small><strong>${avg == null ? '–' : pct1(avg)}</strong>${trend(avg, pv, true, pct1)}</div>${spark(squeeze(sc.map(x => x[1].p)))}</div>
     ${sc.length ? `<div class="stack3" role="img" aria-label="${w} savršenih, ${part} djelomičnih, ${z} praznih dana">${[['a', w], ['b', part], ['c', z]].filter(x => x[1]).map(([c, n]) => `<i class="${c}" style="flex:${n}"></i>`).join('')}</div><div class="leg"><span><i class="a"></i>${w} ${pl(w, 'savršen dan', 'savršena dana', 'savršenih dana')}</span><span><i class="b"></i>${part} ${pl(part, 'djelomičan', 'djelomična', 'djelomičnih')}</span><span><i class="c"></i>${z} bez unosa</span></div>` : ''}</article>` : '')
     + gsel + (goals.length ? fold('pg', 'Tjedne i mjesečne navike', `<div class="cards">${ord(goals).map(h => card(h, a, b)).join('')}</div>`) : '') + (daily.length ? fold('ph', 'Dnevne navike', `<div class="cards">${ord(daily).map(h => card(h, a, b)).join('')}</div>`) : '');
   }
@@ -381,15 +392,16 @@ function progress() {
   const bad = d => qs.filter(h => d >= h.start && state(h, d) === 'fail').length, dd = qs.length ? days.filter(d => d >= begin(qs)) : [], slips = dd.filter(bad), closed = dd.filter(d => d < today || bad(d));
   let run = null, best = {n: 0}; for (const d of closed) { if (bad(d)) run = null; else { run = run || {a: d, n: 0}; run.n++; run.b = d; if (run.n > best.n) best = {...run}; } }
   const cur = run && run.b >= add(today, -1) ? run.n : 0, clean = closed.length - slips.length, wd = DN.map((_, i) => slips.filter(d => dow(d) === i).length), mx = Math.max(...wd), last = slips.at(-1), ago = last && Math.round((D(today) - D(last)) / 864e5);
-  const box = (n, v, t) => `<div><small>${n}</small><b>${v}</b><small>${t}</small></div>`;
+  const pb = (() => { if (S.per.k === 'all' || !closed.length || !qs.length || a < begin(qs)) return null; const n = Math.round((D(closed.at(-1)) - D(a)) / 864e5) + 1, [x, y] = prevDays(a, n); if (x < begin(qs)) return null; let c = 0, s = 0; for (let d = x; d <= y; d = add(d, 1)) bad(d) ? s++ : c++; return {c, s}; })();
+  const box = (n, v, t, r = '') => `<div><small>${n}</small><b>${v}</b>${r}<small>${t}</small></div>`;
   return head + (qs.length ? `${heat(a, b, d => { const n = d >= begin(qs) ? bad(d) : 0; return [n ? 'var(--red)' : '', n ? `${n} ${pl(n, 'posrtaj', 'posrtaja', 'posrtaja')}` : d < begin(qs) ? 'nije praćeno' : 'bez posrtaja']; }, 'hb', 6)}
-  <article class="card"><div class="st four">${box('Dana bez posrtaja', clean, closed.length ? pct1(clean / closed.length) + ' uspješnosti' : '')}${box('Dani s posrtajem', slips.length, last ? ago ? `zadnji prije ${ago} ${pl(ago, 'dan', 'dana', 'dana')}` : 'zadnji danas' : 'nijedan')}${box('Trenutačni niz', cur, pl(cur, 'dan', 'dana', 'dana'))}${box('Najdulji niz', best.n, best.n ? `${sd(best.a)} – ${sd(best.b)}` : '')}</div></article>
+  <article class="card"><div class="st four">${box('Dana bez posrtaja', clean, closed.length ? pct1(clean / closed.length) + ' uspješnosti' : '', trend(clean, pb?.c, true, num))}${box('Dani s posrtajem', slips.length, last ? ago ? `zadnji prije ${ago} ${pl(ago, 'dan', 'dana', 'dana')}` : 'zadnji danas' : 'nijedan', trend(slips.length, pb?.s, false, num))}${box('Trenutačni niz', cur, pl(cur, 'dan', 'dana', 'dana'))}${box('Najdulji niz', best.n, best.n ? `${sd(best.a)} – ${sd(best.b)}` : '')}</div></article>
   ${slips.length ? fold('bp', 'Obrasci', `<article class="card"><small>Posrtaji po danu u tjednu</small><div class="hb">${wd.map((n, i) => `<span>${DN[i]}</span><div><i style="width:${n / mx * 100}%"></i><b>${n}</b></div>`).join('')}</div></article>`) : ''}` : '')
   + gsel + (ls.length ? fold('bl', 'Granice', `<div class="cards">${ls.map(h => card(h, a, b)).join('')}</div>`) : '') + (pure.length ? fold('bq', 'Prekidam', `<div class="cards">${pure.map(h => card(h, a, b)).join('')}</div>`) : '');
 }
 
 /* ---------- Popis navika ---------- */
-const VERZIJA = '1.4'; // povećaj pri svakoj objavi
+const VERZIJA = '1.5'; // povećaj pri svakoj objavi
 function manage() {
   const A = active(), R = all().filter(h => h.archived);
   return `<div class="top"><div><h1>Navike</h1><p>${A.length} ${pl(A.length, 'aktivna navika', 'aktivne navike', 'aktivnih navika')}</p></div><button class="btn p" data-a="new">${ui('plus')}Nova</button></div>${notice()}
