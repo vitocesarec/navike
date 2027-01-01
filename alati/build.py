@@ -428,6 +428,29 @@ if (PWA) {
 r("const tick = () => { const n = now(); if (n !== today) { const was = S.date === today; today = n; if (was) S.date = n; cache = {}; render(); } };","const tick = () => { if (newDay()) render(); };")
 r("function rebuild() {","// prijelaz na novi dan ili pomak početka dana\nfunction newDay() { const n = now(); if (n === today) return false; if (S.date === today) S.date = n; today = n; cache = {}; return true; }\nfunction rebuild() {")
 r("l_[a-z0-9]+_\\d{4})$/.test(k)","l_[a-z0-9]+_\\d{4}|x_dan)$/.test(k)")
+# kraj dana
+r("  allp: () =>","  endp: o => { form.v.end = o.v; redraw(o); }, endall: () => { form.v.endAll = !form.v.endAll; redraw({}); },\n  'm-ok': o => { shut(); log(habit(o.id), S.date, {s: 'ok'}, 'Uspješan dan'); }, 'd-ok': o => log(habit(o.id), o.d, {s: 'ok'}, 'Uspješan dan'),\n  allp: () =>")
+r("v.freq.t = 'day'; } v.kind = o.v;","v.freq.t = 'day'; delete v.end; delete v.endAll; } v.kind = o.v;")
+r(" + b('m-log', 'sticky-note', 'Unesi količinu ili bilješku')"," + (ask(h, d) && e.s !== 'ok' && !over(h, d) ? b('m-ok', 'check', 'Uspješan dan') : '') + b('m-log', 'sticky-note', 'Unesi količinu ili bilješku')")
+r(" + (e.s === 'skip' ? '' : it('d-skip'"," + (ask(h, d) && e.s !== 'ok' && !over(h, d) ? it('d-ok', 'check', 'Uspješno') : '') + (e.s === 'skip' ? '' : it('d-skip'")
+r("once: !!v.once,","once: !!v.once, ...(endBox.save(v)),")
+r('''  <div class="lb">Ikona<div class="icons">''','''  ${endBox(v)}
+  <div class="lb">Ikona<div class="icons">''')
+r("const wdOf = v =>",'''// Što se računa kad razdoblje završi bez ispunjenja (loše navike: bez ijednog unosa)
+const endOf = (v, o = form.id && habit(form.id)) => o && o.kind === (v.kind || 'build') ? endAt(o, today) : endDef(v.kind);
+function endBox(v) {
+  const lim = v.kind === 'limit', quit = lim && !toNum(String(v.goal)), i = quit ? 0 : ['sum', 'month'].indexOf(v.freq.t) + 1, was = endOf(v), c = v.end ?? was, n = ['dan', 'tjedan', 'mjesec'][i];
+  const L_ = lim ? [['done', 'Uspješno'], ['skip', 'Preskočeno'], ['fail', 'Neuspješno']] : [['fail', 'Neispunjeno'], ['skip', 'Preskočeno'], ['done', 'Ispunjeno']];
+  const say = lim ? {done: `${cap(n)} je uspješan dok ne ${quit ? 'zabilježiš posrtaj' : 'prijeđeš granicu'}, ne moraš ništa potvrđivati.`, skip: `${cap(n)} bez unosa ili potvrde ne ulazi u uspješnost.`, fail: `Uspješan ${n} moraš potvrditi ${quit ? 'kvačicom' : 'unosom ili povlačenjem udesno'}.`} : {fail: `${cap(n)} se računa kao neispunjen i prekida niz.`, skip: `${cap(n)} ne ulazi u uspješnost, a niz ostaje.`, done: `${cap(n)} se računa kao ispunjen i bez tvog unosa.`};
+  return `<div class="lb">Ako do kraja ${['dana', 'tjedna', 'mjeseca'][i]} ${lim ? 'ništa ne upišeš' : 'nije ispunjeno'}<div class="seg" role="group">${L_.map(([k, t]) => `<button type="button" data-a="endp" data-v="${k}" aria-pressed="${k === c}">${t}</button>`).join('')}</div><p class="soft" style="font-weight:400">${say[c]}</p>${form.id && c !== was ? `<button type="button" class="chk" data-a="endall" role="checkbox" aria-checked="${!!v.endAll}"><span>${v.endAll ? ui('check') : ''}</span>Vrijedi i za prošle dane</button>` : ''}</div>`;
+}
+// promjena vrijedi od danas, osim ako je odabrano da vrijedi i unatrag
+endBox.save = v => {
+  const o = form.id && habit(form.id), same = o && o.kind === (v.kind || 'build'), was = endOf(v), c = v.end ?? was;
+  if (same && c === was) return {eh: o.eh}; const all = !same || v.endAll;
+  return {eh: all ? c === endDef(v.kind) ? [] : [{d: '2000-01-01', v: c}] : [...o.eh.filter(x => x.d < today), {d: today, v: c}]};
+};
+const wdOf = v =>''')
 open('/home/claude/ritam/app.js','w').write(s)
 h=open('index.v3.html').read()
 def q(a,b):

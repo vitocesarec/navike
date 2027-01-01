@@ -89,6 +89,7 @@ const change = fn => { fn(); rebuild(); render(); };
    freq.t: day | days | sum (goal je ukupno u tjednu) | month (goal je ukupno u mjesecu)
    gh: povijest ciljeva [{to, goal}] - razdoblja do datuma `to` ocjenjuju se starim ciljem */
 const GKINDS = ['week', 'month', 'year', 'total'];
+const ENDS = ['fail', 'skip', 'done'];
 const norm = (id, h) => {
   const lim = h.kind === 'limit', old = h.freq?.t === 'week';
   const t = old ? 'sum' : (lim ? ['sum', 'month'] : ['days', 'sum', 'month']).includes(h.freq?.t) ? h.freq.t : 'day';
@@ -101,6 +102,7 @@ const norm = (id, h) => {
       h: (Array.isArray(h.gl[k].h) ? h.gl[k].h : []).filter(x => /^\d{4}-\d\d-\d\d$/.test(x?.to) && x.n > 0).sort((a, b) => a.to < b.to ? -1 : 1), p: (Array.isArray(h.gl[k].p) ? h.gl[k].p : []).filter(x => x?.n > 0)}])),
     wd: (w => w.length ? w : [0, 1, 2, 3, 4, 5, 6])((Array.isArray(h.wd) ? h.wd : []).filter(i => i >= 0 && i < 7)), // dani kad se radi na tjednoj ili mjesečnoj navici; zadano svi
     once: !!h.once && !lim && (t === 'sum' || t === 'month') && h.unit !== 'h' && h.unit !== 'min', // najviše jednom dnevno: dodir stavlja i skida kvačicu
+    eh: (Array.isArray(h.eh) ? h.eh : []).filter(x => /^\d{4}-\d\d-\d\d$/.test(x?.d) && ENDS.includes(x.v)).sort((a, b) => a.d < b.d ? -1 : 1), // kraj dana: [{d, v}] vrijedi za dane od d nadalje
     archived: !!h.archived, order: +h.order || 0};
 };
 let cache = {};
@@ -120,11 +122,21 @@ const sumV = (h, a, b) => { let n = 0; for (let d = a; d <= b; d = add(d, 1)) n 
 const pVal = (h, d, until) => { const s = pS(h, d); if (!PER(h)) return entry(h, s).v || 0; const e = pE(h, s); return until && until < e ? sumV(h, s, until) : memo(`v${h.id}${s}`, () => sumV(h, s, e)); };
 const over = (h, d) => L(h) && pVal(h, d, d) > goalAt(h, d) + .01;
 const met = (h, d, until) => pVal(h, d, until) >= goalAt(h, d) - .01;
-const done = (h, d) => { const e = entry(h, d); return e.s ? false : L(h) ? d >= h.start && d <= today && !over(h, d) : PER(h) ? e.v > 0 : met(h, d); };
-const frac = (h, d) => entry(h, d).s || QUIT(h) ? 0 : Math.min(1, pVal(h, d, d) / (goalAt(h, d) || 1));
+/* Kraj dana (za tjedne i mjesečne: kraj razdoblja) kad cilj nije ispunjen, odnosno kad za lošu naviku ništa nije upisano:
+   fail = neispunjeno, skip = preskočeno, done = ispunjeno. Računa se pri prikazu, unosi se ne mijenjaju.
+   Oznaka 'ok' u unosu znači ručno potvrđen uspješan dan loše navike. */
+const endDef = k => k === 'limit' ? 'done' : 'fail';
+const endAt = (h, d) => h.eh.findLast(x => x.d <= d)?.v ?? endDef(h.kind);
+const mark = e => e.s === 'ok' ? '' : e.s || '';
+const ask = (h, d) => L(h) && endAt(h, pE(h, pS(h, d))) !== 'done'; // loša navika koja traži potvrdu
+const auto = (h, d) => PER(h) || d >= today || !due(h, d) || entry(h, d).s || (L(h) ? entry(h, d).v || !ask(h, d) : met(h, d)) ? '' : endAt(h, d);
+const won = (h, d) => done(h, d) || auto(h, d) === 'done';
+const done = (h, d) => { const e = entry(h, d); return mark(e) ? false : L(h) ? !auto(h, d) && d >= h.start && d <= today && !over(h, d) : PER(h) ? e.v > 0 : met(h, d); };
+const frac = (h, d) => mark(entry(h, d)) || QUIT(h) ? 0 : Math.min(1, pVal(h, d, d) / (goalAt(h, d) || 1));
 const due = (h, d) => d >= h.start && (h.freq.t !== 'days' || h.freq.days.includes(dow(d)));
-const state = (h, d) => { const e = entry(h, d); return e.s || (over(h, d) ? 'fail' : done(h, d) ? 'done' : e.v > 0 ? 'part' : due(h, d) ? '' : 'no'); };
+const state = (h, d) => { const e = entry(h, d), a = auto(h, d); return mark(e) || (over(h, d) ? 'fail' : a && (L(h) || a !== 'fail') ? a : L(h) && !PER(h) && d === today && !e.v && !e.s && ask(h, d) ? '' : done(h, d) ? 'done' : e.v > 0 ? 'part' : due(h, d) ? '' : 'no'); };
 
+const okIn = (h, a, b) => { for (let d = a; d <= b; d = add(d, 1)) if (entry(h, d).s === 'ok') return true; return false; };
 /* Učinak navike od a do b. Otvoreno razdoblje (danas, ovaj tjedan) broji se tek kad je cilj ispunjen ili granica prijeđena. */
 const perf = (h, a, b) => memo(`p${h.id}${a}${b}`, () => {
   const o = {n: 0, ok: 0, sum: 0, total: 0, len: 0, fails: 0, skips: 0, over: 0, peak: 0, cells: []};
@@ -136,8 +148,11 @@ const perf = (h, a, b) => memo(`p${h.id}${a}${b}`, () => {
     if (!PER(h) && !due(h, s) && !v && !e.s) { o.cells.push({s, v, g, r: 0, t: 'no'}); continue; }
     o.len++;
     if (e.s === 'skip') { o.skips++; o.cells.push({s, v, g, r: 0, t: 'skip'}); continue; }
-    const bad = e.s === 'fail' || v > g + .01 && L(h), ok = L(h) ? !bad : !e.s && v >= g - .01;
-    const r = L(h) ? +ok : e.s ? 0 : Math.min(1, v / (g || 1));
+    let bad = e.s === 'fail' || v > g + .01 && L(h), ok = L(h) ? !bad : !e.s && v >= g - .01;
+    if (!open && !e.s && (L(h) ? !v && ask(h, s) && !(PER(h) && okIn(h, s, pE(h, s))) : !ok)) { // kraj dana bez ispunjenja
+      const x = endAt(h, pE(h, s)); if (x === 'skip') { o.skips++; o.cells.push({s, v, g, r: 0, t: 'skip'}); continue; } if (x === 'done') ok = true; else if (L(h)) { bad = true; ok = false; }
+    }
+    const r = L(h) || ok ? +ok : e.s ? 0 : Math.min(1, v / (g || 1));
     if (bad && L(h)) o.over++;
     o.cells.push({s, v, g, r, open, t: ok ? L(h) && open ? 'open' : 'done' : open && !bad ? 'open' : v && !L(h) ? 'part' : 'fail'});
     if (open && (L(h) ? !bad : !ok && e.s !== 'fail')) continue;
@@ -160,7 +175,7 @@ const uw = (h, n) => MON(h) ? pl(n, 'mjesec', 'mjeseca', 'mjeseci') : PER(h) ? p
 // Dan: dobre dnevne navike (tjedne i mjesečne imaju svoj cilj, preskočene se ne broje)
 const dayScore = (d, hs = active(), key = '') => memo('d' + key + d, () => {
   let n = 0, k = 0, s = 0;
-  for (const h of hs) if (!L(h) && !PER(h) && due(h, d) && entry(h, d).s !== 'skip') { n++; s += frac(h, d); if (done(h, d)) k++; }
+  for (const h of hs) if (!L(h) && !PER(h) && due(h, d) && entry(h, d).s !== 'skip' && auto(h, d) !== 'skip') { n++; const w = won(h, d); s += w ? 1 : frac(h, d); if (w) k++; }
   return {n, k, p: n ? s / n : null};
 });
 const qty = (h, v) => h.unit === 'h' ? hm(v) : h.unit ? num(v) + ' ' + h.unit : num(v) + ' ' + (v % 1 ? 'puta' : pl(v, 'put', 'puta', 'puta'));
@@ -214,6 +229,7 @@ function addStep(h, d) {
   log(h, d, {v, s: ''}, !PER(h) && !L(h) && v >= goalAt(h, d) ? `${h.name}: dovršeno` : `${h.name}: ${qty(h, v)}${d === today ? ' danas' : ''}`);
 }
 function tap(h, d) {
+  if (QUIT(h) && ask(h, d)) { const s = entry(h, d).s; return log(h, d, {v: 0, s: s ? '' : 'ok'}, s ? 'Oznaka uklonjena' : `${h.name}: uspješan dan`); }
   if (QUIT(h)) { const f = state(h, d) === 'fail'; return log(h, d, {v: 0, s: f ? '' : 'fail'}, f ? 'Oznaka uklonjena' : 'Zabilježeno. Sutra je novi dan.'); }
   if (TIMED(h) && d === today && !(done(h, d) && !PER(h))) { const t = timer(); if (t?.h === h.id) return stopTimer(true); if (t) stopTimer(true); return setTimer({h: h.id, on: true, at: Date.now()}); }
   if (h.once) return entry(h, d).v ? log(h, d, {v: 0, s: ''}, 'Oznaka uklonjena') : log(h, d, {v: 1, s: ''}, `${h.name}: napravljeno`);
@@ -285,14 +301,14 @@ function goalVal(h, g, a, b) {
   if (a < h.start) a = h.start; if (b > today) b = today;
   if (g.m === 'qty') return r4(sumV(h, a, b));
   if (L(h)) return perf(h, a, b).cells.filter(c => c.t === 'done').length;
-  let n = 0; for (let d = a; d <= b; d = add(d, 1)) if (done(h, d)) n++; return n;
+  let n = 0; for (let d = a; d <= b; d = add(d, 1)) if (won(h, d)) n++; return n;
 }
 const goalNow = (h, g) => goalVal(h, g, g.k === 'total' ? g.from || h.start : gS(g, today), today);
 const gOk = (v, n) => v >= n - .0005;
 // ukupni cilj: dan kad je zbroj prvi put dosegnuo iznos
 function goalHit(h, g, n = g.n) {
   let t = 0; const a = g.from && g.from > h.start ? g.from : h.start, D = L(h) && g.m !== 'qty' ? new Set(perf(h, a, today).cells.filter(c => c.t === 'done').map(c => c.s)) : null;
-  for (let d = a; d <= today; d = add(d, 1)) { t += g.m === 'qty' ? entry(h, d).v || 0 : D ? D.has(d) : done(h, d); if (gOk(t, n)) return d; } return '';
+  for (let d = a; d <= today; d = add(d, 1)) { t += g.m === 'qty' ? entry(h, d).v || 0 : D ? D.has(d) : won(h, d); if (gOk(t, n)) return d; } return '';
 }
 // prošla razdoblja od početka navike, najnovije prvo; prvo je ono koje traje
 function goalPast(h, g) {
@@ -365,19 +381,20 @@ function side() {
 const sw = (a, h, i, t) => `<button tabindex="-1" data-a="${a}" data-id="${h.id}" data-d="${S.date}">${ui(i)}${t}</button>`;
 function row(h, d) {
   const e = entry(h, d), t = state(h, d), y = done(h, d), st = streaks(h), fut = d > today, lim = L(h), quit = QUIT(h), bad = t === 'fail', v = pVal(h, d, d), g = goalAt(h, d), tm = timer(), run = tm?.h === h.id && d === today;
-  const bits = [], full = !lim && !PER(h) && y, timed = TIMED(h) && d === today && !full;
+  const A = auto(h, d), cf = ask(h, d), okd = e.s === 'ok', bits = [], full = !lim && !PER(h) && y, timed = TIMED(h) && d === today && !full;
   if (quit) { const last = perf(h, h.start, today).cells.filter(c => c.t === 'fail').at(-1); bits.push(`<span>${ui('shield-check')}${st.cur} ${uw(h, st.cur)} bez posrtaja</span>`); if (last) bits.push(`<span>zadnji ${sd(last.s)}</span>`); }
   else if (lim) bits.push(over(h, d) ? `<span class="red">${qty(h, v)}, ${qty(h, v - g)} iznad granice</span>` : `<span>${qty(h, v)} od najviše ${qty(h, g)}</span>`);
   else if (!ONE(h)) bits.push(`<span>${h.unit === 'h' ? hm(v) : num(v)} / ${qty(h, g)}</span>`);
+  if (okd) bits.push('<span>potvrđeno</span>'); else if (A && (lim || A !== 'fail')) bits.push(`<span class="${A === 'fail' ? 'red' : ''}">${{fail: 'nije potvrđeno', skip: 'automatski preskočeno', done: 'automatski ispunjeno'}[A]}</span>`); else if (cf && d === today && !e.v && !e.s) bits.push('<span>čeka potvrdu</span>');
   if (lim && PER(h) && e.s === 'fail') bits.push('<span class="red">neuspješan dan</span>');
   if (PER(h) && e.v && !h.once) bits.push(`<span>${d === today ? 'danas' : 'taj dan'} ${qty(h, e.v)}</span>`);
   if (d === today && basePace(h)) bits.push(`<span>${basePace(h)}</span>`);
   if (!quit && st.cur) bits.push(`<span>${ui('flame')}${st.cur} ${uw(h, st.cur)}</span>`);
   if (e.n) bits.push(`<span>${ui('sticky-note')}Bilješka</span>`);
-  const on1 = h.once && e.v > 0, chk = ONE(h) || full || h.once, val = !chk && !quit && !timed && !!h.unit, face = run ? `<em class="tm">${clock(elapsed(tm))}</em>` : timed ? ui('timer') : quit ? ui('x') : chk ? ui('check') : val ? ui('plus') : '+' + stepText(h);
-  const label = run ? 'Zaustavi i spremi mjerenje' : timed ? 'Pokreni mjerač' : quit ? (bad ? 'Ukloni oznaku posrtaja' : 'Zabilježi posrtaj') : chk ? (y && !h.once || on1 ? 'Dovršeno, promijeni' : 'Označi dovršeno') : val ? 'Unesi količinu' : 'Dodaj ' + esc(qty(h, h.step));
-  return `<li class="row c${h.color} ${S.sel === h.id ? 'sel' : ''} ${full || e.s && !lim ? 'off' : ''}">${fut || quit ? '' : `<div class="sw lf" aria-hidden="true">${h.once ? on1 ? sw('m-clear', h, 'undo-2', 'Poništi') : sw('m-done', h, 'check', 'Napravljeno') : lim || PER(h) && met(h, d) ? '' : full ? sw('m-clear', h, 'undo-2', 'Poništi') : sw('m-done', h, 'check', 'Dovrši')}${h.once ? '' : sw('addv', h, 'square-pen', 'Unesi')}</div>`}<div class="rm"><button class="open" data-a="open" data-id="${h.id}">${ico(h, frac(h, d), over(h, d))}<span><b>${esc(h.name)}</b>${bits.length ? `<small>${bits.join('')}</small>` : ''}</span></button>
-  <button class="act ${chk || quit || val ? 'ck' : ''} ${chk && y && !h.once || on1 || quit && bad || run ? 'on' : ''} ${quit ? 'bad' : ''}" data-a="tap" data-id="${h.id}" ${fut ? 'disabled' : ''} aria-label="${label}: ${esc(h.name)}"><span>${face}</span></button></div>${fut ? '' : `<div class="sw" aria-hidden="true">${sw('note', h, 'sticky-note', 'Bilješka')}${e.s ? sw('m-un', h, 'undo-2', 'Poništi') : sw('m-fail', h, 'x', quit ? 'Posrtaj' : 'Nije uspjelo') + sw('m-skip', h, 'skip-forward', 'Preskoči')}</div>`}</li>`;
+  const on1 = h.once && e.v > 0, chk = ONE(h) || full || h.once, val = !chk && !quit && !timed && !!h.unit, face = run ? `<em class="tm">${clock(elapsed(tm))}</em>` : timed ? ui('timer') : quit ? ui(cf && e.s !== 'fail' ? 'check' : 'x') : chk ? ui('check') : val ? ui('plus') : '+' + stepText(h);
+  const label = run ? 'Zaustavi i spremi mjerenje' : timed ? 'Pokreni mjerač' : quit ? (e.s === 'fail' ? 'Ukloni oznaku posrtaja' : okd ? 'Potvrđeno, promijeni' : cf ? 'Potvrdi uspješan dan' : 'Zabilježi posrtaj') : chk ? (y && !h.once || on1 ? 'Dovršeno, promijeni' : 'Označi dovršeno') : val ? 'Unesi količinu' : 'Dodaj ' + esc(qty(h, h.step));
+  return `<li class="row c${h.color} ${S.sel === h.id ? 'sel' : ''} ${full || e.s && !lim || A && A !== 'fail' && !lim ? 'off' : ''}">${fut || quit && !(cf && !e.s) ? '' : quit ? `<div class="sw lf" aria-hidden="true">${sw('m-ok', h, 'check', 'Uspješno')}</div>` : `<div class="sw lf" aria-hidden="true">${h.once ? on1 ? sw('m-clear', h, 'undo-2', 'Poništi') : sw('m-done', h, 'check', 'Napravljeno') : lim ? cf && !okd && !over(h, d) ? sw('m-ok', h, 'check', 'Uspješno') : '' : PER(h) && met(h, d) ? '' : full ? sw('m-clear', h, 'undo-2', 'Poništi') : sw('m-done', h, 'check', 'Dovrši')}${h.once ? '' : sw('addv', h, 'square-pen', 'Unesi')}</div>`}<div class="rm"><button class="open" data-a="open" data-id="${h.id}">${ico(h, frac(h, d), over(h, d))}<span><b>${esc(h.name)}</b>${bits.length ? `<small>${bits.join('')}</small>` : ''}</span></button>
+  <button class="act ${chk || quit || val ? 'ck' : ''} ${chk && (y || A === 'done') && !h.once || on1 || quit && (e.s === 'fail' || !cf && bad || okd) || run ? 'on' : ''} ${quit && !okd && !(cf && !e.s) ? 'bad' : ''}" data-a="tap" data-id="${h.id}" ${fut ? 'disabled' : ''} aria-label="${label}: ${esc(h.name)}"><span>${face}</span></button></div>${fut ? '' : `<div class="sw" aria-hidden="true">${sw('note', h, 'sticky-note', 'Bilješka')}${e.s ? sw('m-un', h, 'undo-2', 'Poništi') : sw('m-fail', h, 'x', quit ? 'Posrtaj' : 'Nije uspjelo') + sw('m-skip', h, 'skip-forward', 'Preskoči')}</div>`}</li>`;
 }
 const notice = () => mode === 'demo' ? '<div class="bar">Spremanje ovdje nije dostupno, pa se promjene neće sačuvati. Otvori aplikaciju prijavljen u Claude.</div>' : mode === 'slow' ? '<div class="bar">Podaci se još ne mogu dohvatiti ili možda nisu najnoviji. I dalje pokušavam.</div>' : '';
 const empty = () => `<div class="empty"><h2>Koju naviku želiš graditi?</h2><p class="soft">Dodirni prijedlog i prilagodi ga, ili kreni od nule.</p><div class="tpl">${TPL.map((t, i) => { const h = norm('', t); return `<button data-a="tpl" data-i="${i}">${ico(h)}<span><b>${h.name}</b><small>${freqText(h)}</small></span></button>`; }).join('')}</div><button class="btn p" data-a="new">${ui('plus')}Nova navika</button></div>`;
@@ -389,7 +406,7 @@ function journal() {
   const list = sorted(active(), 'danas', h => perf(h, h.start, today).score).filter(h => due(h, d) || !L(h) && state(h, d) !== 'no');
   const G = {day: [], quit: [], week: [], month: [], met: [], done: [], skip: [], fail: []};
   for (const h of list) { const s = state(h, d); (L(h) ? QUIT(h) ? G.quit : MON(h) ? G.month : PER(h) ? G.week : G.quit : s === 'skip' || s === 'fail' ? G[s] : PER(h) ? met(h, d, d) ? G.met : MON(h) ? G.month : G.week : s === 'done' ? G.done : G.day).push(h); }
-  const B = list.filter(h => !L(h) && !PER(h) && entry(h, d).s !== 'skip'), k = B.filter(h => done(h, d)).length;
+  const B = list.filter(h => !L(h) && !PER(h) && entry(h, d).s !== 'skip' && auto(h, d) !== 'skip'), k = B.filter(h => won(h, d)).length;
   const sec = (key, n, l) => l.length ? fold('j' + key, `${l.length} ${n}`, `<ul>${l.map(h => row(h, d)).join('')}</ul>`) : '';
   const wk = m === mon(today);
   return `<div class="top"><div><h1>${title}</h1><p>${fmt(d, {weekday: Math.abs(diff) > 1 ? undefined : 'long', day: 'numeric', month: 'long', year: d.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric'})}</p></div>
@@ -489,7 +506,7 @@ function progress() {
 }
 
 /* ---------- Popis navika ---------- */
-const VERZIJA = '1.11'; // povećaj pri svakoj objavi
+const VERZIJA = '1.12'; // povećaj pri svakoj objavi
 function manage() {
   const A = active(), R = all().filter(h => h.archived);
   return `<div class="top"><div><h1>Navike</h1><p>${A.length} ${pl(A.length, 'aktivna navika', 'aktivne navike', 'aktivnih navika')}</p></div><button class="btn p" data-a="new">${ui('plus')}Nova</button></div>${notice()}
@@ -503,14 +520,15 @@ const ctOf = () => bucket[docs.x_prefs?.ct] ? docs.x_prefs.ct : 'w';
 const bucket = {d: ['Dan', 120, d => d, (s, n) => add(s, n), s => `${+s.slice(8)}.${+s.slice(5, 7)}.`], w: ['Tjedan', 104, mon, (s, n) => add(s, 7 * n), s => `${+s.slice(8)}.${+s.slice(5, 7)}.`], m: ['Mjesec', 48, m1, mAdd, s => fmt(s, {month: 'short'}).replace('.', '')], y: ['Godina', 20, d => d.slice(0, 4) + '-01-01', (s, n) => +s.slice(0, 4) + n + '-01-01', s => s.slice(0, 4)]};
 const noteList = h => { const o = []; Object.keys(docs).filter(k => k.startsWith(`l_${h.id}_`)).forEach(k => { for (const x in docs[k].d || {}) if (docs[k].d[x].n) o.push([`${k.slice(-4)}-${x.slice(1, 3)}-${x.slice(3)}`, docs[k].d[x].n]); }); return o.sort((a, b) => a[0] < b[0] ? 1 : -1); };
 // Jedan dan u prikazu godine i ukupno: [boja, opis]
-const dayCell = (h, d) => { const t = state(h, d), e = entry(h, d); return [t === 'fail' ? L(h) ? 'var(--red)' : '' : t === 'done' && !PER(h) ? 'var(--c)' : e.v && !L(h) ? `color-mix(in srgb,var(--c) ${PER(h) ? 100 : Math.round(25 + frac(h, d) * 75)}%,var(--fill))` : '', e.v ? esc(qty(h, e.v)) : t === 'done' ? 'uspješno' : t === 'fail' ? 'nije uspjelo' : t === 'skip' ? 'preskočeno' : 'bez unosa']; };
+const part = (h, d) => L(h) || PER(h) ? 0 : Math.min(1, (entry(h, d).v || 0) / (goalAt(h, d) || 1)); // udio cilja i kad je dan označen kao neuspio
+const dayCell = (h, d) => { const t = state(h, d), e = entry(h, d); return [t === 'fail' && L(h) ? 'var(--red)' : t === 'done' && !PER(h) ? 'var(--c)' : e.v && !L(h) ? `color-mix(in srgb,var(--c) ${PER(h) ? 100 : Math.round(25 + part(h, d) * 75)}%,var(--fill))` : '', e.v ? esc(qty(h, e.v)) : t === 'done' ? 'uspješno' : t === 'fail' ? 'nije uspjelo' : t === 'skip' ? 'preskočeno' : 'bez unosa']; };
 // Listanje prstom: stranica lijevo i desno dodaje se tek kad povlačenje počne (vidi PAGES)
 const pager = (k, html) => `<div class="pg" data-pg="${k}"><div class="pgt">${html}</div></div>`;
 // Stranica kalendara: mjesec uvijek ima 6 redaka, pa se ostatak ekrana ne pomiče pri listanju
 function calPage(h, dm, sp) {
   if (dm === 'y') return `<div class="yr">${Array.from({length: 12}, (_, k) => moBlock(`${sp}-${p2(k + 1)}-01`, h.start, `${sp}-12-31`, d => dayCell(h, d), false)).join('')}</div>`;
   const a = sp + '-01', len = +add(mAdd(a, 1), -1).slice(8), w = dow(a);
-  return `<div class="cal">${DN.map(n => `<em>${n}</em>`).join('')}${'<span></span>'.repeat(w)}${Array.from({length: len}, (_, i) => { const d = `${sp}-${p2(i + 1)}`, t = d > today ? 'no' : state(h, d); return `<button data-a="cal" data-id="${h.id}" data-d="${d}" class="${t} ${d === today ? 'today' : ''} ${entry(h, d).n ? 'nt' : ''}" ${d > today ? 'disabled' : ''} aria-label="${fmt(d, {day: 'numeric', month: 'long'})}: ${{done: 'uspješno', part: 'djelomično', skip: 'preskočeno', fail: 'nije uspjelo', no: 'nije planirano'}[t] || 'nije označeno'}">${i + 1}</button>`; }).join('')}${'<span class="fl"></span>'.repeat(42 - w - len)}</div>`;
+  return `<div class="cal">${DN.map(n => `<em>${n}</em>`).join('')}${'<span></span>'.repeat(w)}${Array.from({length: len}, (_, i) => { const d = `${sp}-${p2(i + 1)}`, t = d > today ? 'no' : state(h, d), p = ['done', 'no', 'skip'].includes(t) ? 0 : part(h, d), miss = !L(h) && !PER(h) && (t === 'fail' || d < today && due(h, d) && (!t || t === 'part')); return `<button data-a="cal" data-id="${h.id}" data-d="${d}" ${p ? `style="--p:${Math.round(Math.max(.14, Math.min(.9, p)) * 100)}%"` : ''} class="${t} ${miss ? 'miss' : ''} ${p ? 'pt' : ''} ${d === today ? 'today' : ''} ${entry(h, d).n ? 'nt' : ''}" ${d > today ? 'disabled' : ''} aria-label="${fmt(d, {day: 'numeric', month: 'long'})}: ${{done: 'uspješno', part: 'djelomično', skip: 'preskočeno', fail: 'nije uspjelo', no: 'nije planirano'}[t] || (miss ? 'neispunjeno' : 'nije označeno')}${p ? `, ${Math.round(p * 100)} % cilja` : ''}">${i + 1}</button>`; }).join('')}${'<span class="fl"></span>'.repeat(42 - w - len)}</div>`;
 }
 const spOf = h => S.dp || today.slice(0, S.dm === 'y' ? 4 : 7);
 function dStat(h) {
@@ -547,7 +565,7 @@ function history_(h) {
   const D_ = []; Object.keys(docs).filter(k => k.startsWith(`l_${h.id}_`)).forEach(k => { for (const x in docs[k].d || {}) { const e = docs[k].d[x]; if (e.v > 0 || e.s) D_.push([`${k.slice(-4)}-${x.slice(1, 3)}-${x.slice(3)}`, e]); } });
   D_.sort((a, b) => a[0] < b[0] ? 1 : -1); if (!D_.length) return '<p class="soft" style="margin-top:16px">Još nema unosa. Svaki novi unos pojavit će se ovdje s vremenom.</p>';
   const r = (d, i, ic, t, time) => `<li class="row lr"><div class="rm">${ui(ic)}<span>${t}</span><small>${time}</small><button class="ib lx" data-a="ldel" data-id="${h.id}" data-d="${d}" data-i="${i}" aria-label="Obriši unos: ${t}${time ? ', ' + time : ''}">${ui('trash-2')}</button></div><div class="sw" aria-hidden="true"><button tabindex="-1" data-a="ldel" data-id="${h.id}" data-d="${d}" data-i="${i}">${ui('trash-2')}Obriši</button></div></li>`;
-  return D_.slice(0, S.hn).map(([d, e]) => { const l = logs(e).reverse(); return `<section class="lh"><h3>${d === today ? 'Danas' : d === add(today, -1) ? 'Jučer' : cap(fmt(d, {weekday: 'short', day: 'numeric', month: 'long', year: d.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric'}))}${l.length > 1 ? `<small>${esc(qty(h, e.v))}</small>` : ''}</h3><ul>${e.s ? r(d, 's', e.s === 'skip' ? 'skip-forward' : 'circle-x', e.s === 'skip' ? 'Preskočeno' : QUIT(h) ? 'Posrtaj' : 'Nije uspjelo', '') : ''}${l.map(x => r(d, x.i, ONE(h) ? 'circle-check' : 'square-pen', ONE(h) && x.v === 1 ? 'Dovršeno' : esc(qty(h, x.v)), x.t)).join('')}</ul></section>`; }).join('') + (D_.length > S.hn ? `<button class="btn" data-a="lmore" style="width:100%;margin-top:14px">Prikaži starije</button>` : '');
+  return D_.slice(0, S.hn).map(([d, e]) => { const l = logs(e).reverse(); return `<section class="lh"><h3>${d === today ? 'Danas' : d === add(today, -1) ? 'Jučer' : cap(fmt(d, {weekday: 'short', day: 'numeric', month: 'long', year: d.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric'}))}${l.length > 1 ? `<small>${esc(qty(h, e.v))}</small>` : ''}</h3><ul>${e.s === 'ok' ? r(d, 's', 'circle-check', 'Potvrđen uspješan dan', '') : e.s ? r(d, 's', e.s === 'skip' ? 'skip-forward' : 'circle-x', e.s === 'skip' ? 'Preskočeno' : QUIT(h) ? 'Posrtaj' : 'Nije uspjelo', '') : ''}${l.map(x => r(d, x.i, ONE(h) ? 'circle-check' : 'square-pen', ONE(h) && x.v === 1 ? 'Dovršeno' : esc(qty(h, x.v)), x.t)).join('')}</ul></section>`; }).join('') + (D_.length > S.hn ? `<button class="btn" data-a="lmore" style="width:100%;margin-top:14px">Prikaži starije</button>` : '');
 }
 function detail() {
   const h = S.sel && habit(S.sel);
@@ -622,6 +640,7 @@ function drawForm() {
   ${v.freq.t === 'days' ? `<div class="days">${DN.map((n, i) => `<button type="button" data-a="dayp" data-i="${i}" aria-pressed="${v.freq.days.includes(i)}">${n}</button>`).join('')}</div>` : ''}${['sum', 'month'].includes(v.freq.t) ? `<div class="lb" style="margin-top:8px">Dani kad to radiš<div class="days">${DN.map((n, i) => `<button type="button" data-a="wdp" data-i="${i}" aria-pressed="${wdOf(v).includes(i)}">${n}</button>`).join('')}</div><p class="soft" style="font-weight:400">Isključeni dani ne ulaze u tempo do cilja.</p></div>${/^\s*(h|min)\s*$/.test(v.unit) ? '' : `<button type="button" class="chk" data-a="oncep" role="checkbox" aria-checked="${!!v.once}"><span>${v.once ? ui('check') : ''}</span>Najviše jednom dnevno, kvačicom</button>`}` : ''}</div>`}
   <div class="two"><label>${(v.kind === 'limit' ? ['Najviše dnevno', 'Najviše tjedno', 'Najviše mjesečno'] : ['Dnevni cilj', 'Tjedni cilj', 'Mjesečni cilj'])[['sum', 'month'].indexOf(v.freq.t) + 1]}<input id="f-goal" inputmode="decimal" value="${esc(String(v.goal).replace('.', ','))}"></label><label>Jedinica<input id="f-unit" maxlength="16" value="${esc(v.unit)}" placeholder="min, str…" autocomplete="off"></label><label>Korak<input id="f-step" inputmode="decimal" value="${esc(String(v.step).replace('.', ','))}"></label></div>
   ${form.id && !(v.kind === 'limit' && !+v.goal) ? `<button type="button" class="chk" data-a="allp" role="checkbox" aria-checked="${!!v.all}"><span>${v.all ? ui('check') : ''}</span>Novi cilj vrijedi i za prošle dane</button>` : ''}
+  ${endBox(v)}
   <div class="lb">Ikona<div class="icons">${Object.keys(HABIT_ICONS).map(k => `<button type="button" data-a="pick" data-k="icon" data-v="${k}" ${at(v.icon, k)} aria-label="${k}">${ui(k)}</button>`).join('')}</div></div>
   <div class="lb">Boja<div class="cols">${Array.from({length: NC}, (_, i) => `<button type="button" class="c${i}" data-a="pick" data-k="color" data-v="${i}" ${at(v.color, i)} aria-label="Boja ${i + 1}"><i></i></button>`).join('')}</div></div>
   <label>Početak<input id="f-start" type="date" value="${esc(v.start)}"></label>
@@ -629,6 +648,20 @@ function drawForm() {
   <footer><button class="btn p">Spremi</button></footer></form>`);
   $('dlg').scrollTop = y;
 }
+// Što se računa kad razdoblje završi bez ispunjenja (loše navike: bez ijednog unosa)
+const endOf = (v, o = form.id && habit(form.id)) => o && o.kind === (v.kind || 'build') ? endAt(o, today) : endDef(v.kind);
+function endBox(v) {
+  const lim = v.kind === 'limit', quit = lim && !toNum(String(v.goal)), i = quit ? 0 : ['sum', 'month'].indexOf(v.freq.t) + 1, was = endOf(v), c = v.end ?? was, n = ['dan', 'tjedan', 'mjesec'][i];
+  const L_ = lim ? [['done', 'Uspješno'], ['skip', 'Preskočeno'], ['fail', 'Neuspješno']] : [['fail', 'Neispunjeno'], ['skip', 'Preskočeno'], ['done', 'Ispunjeno']];
+  const say = lim ? {done: `${cap(n)} je uspješan dok ne ${quit ? 'zabilježiš posrtaj' : 'prijeđeš granicu'}, ne moraš ništa potvrđivati.`, skip: `${cap(n)} bez unosa ili potvrde ne ulazi u uspješnost.`, fail: `Uspješan ${n} moraš potvrditi ${quit ? 'kvačicom' : 'unosom ili povlačenjem udesno'}.`} : {fail: `${cap(n)} se računa kao neispunjen i prekida niz.`, skip: `${cap(n)} ne ulazi u uspješnost, a niz ostaje.`, done: `${cap(n)} se računa kao ispunjen i bez tvog unosa.`};
+  return `<div class="lb">Ako do kraja ${['dana', 'tjedna', 'mjeseca'][i]} ${lim ? 'ništa ne upišeš' : 'nije ispunjeno'}<div class="seg" role="group">${L_.map(([k, t]) => `<button type="button" data-a="endp" data-v="${k}" aria-pressed="${k === c}">${t}</button>`).join('')}</div><p class="soft" style="font-weight:400">${say[c]}</p>${form.id && c !== was ? `<button type="button" class="chk" data-a="endall" role="checkbox" aria-checked="${!!v.endAll}"><span>${v.endAll ? ui('check') : ''}</span>Vrijedi i za prošle dane</button>` : ''}</div>`;
+}
+// promjena vrijedi od danas, osim ako je odabrano da vrijedi i unatrag
+endBox.save = v => {
+  const o = form.id && habit(form.id), same = o && o.kind === (v.kind || 'build'), was = endOf(v), c = v.end ?? was;
+  if (same && c === was) return {eh: o.eh}; const all = !same || v.endAll;
+  return {eh: all ? c === endDef(v.kind) ? [] : [{d: '2000-01-01', v: c}] : [...o.eh.filter(x => x.d < today), {d: today, v: c}]};
+};
 const wdOf = v => v.wd || [0, 1, 2, 3, 4, 5, 6];
 function saveHabit() {
   const v = form.v, goal = toNum(v.goal), step = toNum(v.step);
@@ -636,7 +669,7 @@ function saveHabit() {
   if (bad) { $('f-err').textContent = bad[1]; $('f-err').hidden = false; $(bad[0])?.focus(); if (!bad[0]) $('f-err').scrollIntoView(); return; }
   if (v.kind === 'limit' && !goal) v.freq.t = 'day';
   const id = form.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6), isNew = !form.id;
-  const b = {kind: v.kind || 'build', name: v.name.trim(), icon: v.icon, color: v.color, goal, unit: v.unit.trim(), step, freq: {t: v.freq.t, days: v.freq.days}, wd: wdOf(v), once: !!v.once, time: v.time, start: v.start || today};
+  const b = {kind: v.kind || 'build', name: v.name.trim(), icon: v.icon, color: v.color, goal, unit: v.unit.trim(), step, freq: {t: v.freq.t, days: v.freq.days}, wd: wdOf(v), once: !!v.once, ...(endBox.save(v)), time: v.time, start: v.start || today};
   // promjena cilja: dosadašnja razdoblja zadržavaju stari cilj
   if (!isNew) { const o = habit(id), to = add(pS(o, today), -1), same = o.freq.t === b.freq.t || !PER(o) && !['sum', 'month'].includes(b.freq.t); b.gh = v.all || !same || o.kind !== b.kind ? [] : o.goal !== goal && to >= o.start && o.gh.at(-1)?.to !== to ? [...o.gh, {to, goal: o.goal}] : o.gh; }
   if (isNew) Object.assign(b, {archived: false, order: Date.now()});
@@ -796,7 +829,7 @@ if (Y) Y.on(() => { const e = $('systat'), y = Y.get(); if (!e) return; if (y.st
 window.navikeGreska = m => toast(m);
 function menu(h) {
   const d = S.date, e = entry(h, d), fut = d > today, b = (a, i, t, x = '') => `<button data-a="${a}" data-id="${h.id}" ${x}>${ui(i)}${t}</button>`;
-  sheet(`<div class="fm">${head(h.name)}<div class="menu">${fut || h.archived ? '' : (done(h, d) || L(h) || PER(h) ? '' : b('m-done', 'check', 'Označi dovršeno')) + (ONE(h) || QUIT(h) ? '' : b('m-add', 'plus', `Dodaj ${esc(qty(h, h.step))}`)) + b('m-log', 'sticky-note', 'Unesi količinu ili bilješku') + (e.s === 'skip' ? '' : b('m-skip', 'skip-forward', 'Preskoči, niz ostaje')) + (e.s === 'fail' ? '' : b('m-fail', 'circle-x', QUIT(h) ? 'Posrnuo sam' : 'Nije uspjelo')) + (e.v || e.s ? b('m-clear', 'undo-2', 'Očisti unos za taj dan') : '')}${b('edit', 'pencil', 'Uredi naviku')}${b('arch', h.archived ? 'archive-restore' : 'archive', h.archived ? 'Vrati iz arhive' : 'Arhiviraj')}${b('del', 'trash-2', 'Obriši', 'class="d"')}</div></div>`);
+  sheet(`<div class="fm">${head(h.name)}<div class="menu">${fut || h.archived ? '' : (done(h, d) || L(h) || PER(h) ? '' : b('m-done', 'check', 'Označi dovršeno')) + (ONE(h) || QUIT(h) ? '' : b('m-add', 'plus', `Dodaj ${esc(qty(h, h.step))}`)) + (ask(h, d) && e.s !== 'ok' && !over(h, d) ? b('m-ok', 'check', 'Uspješan dan') : '') + b('m-log', 'sticky-note', 'Unesi količinu ili bilješku') + (e.s === 'skip' ? '' : b('m-skip', 'skip-forward', 'Preskoči, niz ostaje')) + (e.s === 'fail' ? '' : b('m-fail', 'circle-x', QUIT(h) ? 'Posrnuo sam' : 'Nije uspjelo')) + (e.v || e.s ? b('m-clear', 'undo-2', 'Očisti unos za taj dan') : '')}${b('edit', 'pencil', 'Uredi naviku')}${b('arch', h.archived ? 'archive-restore' : 'archive', h.archived ? 'Vrati iz arhive' : 'Arhiviraj')}${b('del', 'trash-2', 'Obriši', 'class="d"')}</div></div>`);
 }
 function askDel(h) {
   sheet(`<div class="fm">${head('Obrisati naviku?')}<p>Brišu se „${esc(h.name)}” i svi njezini unosi. Ako želiš sačuvati povijest, arhiviraj je.</p><footer>${h.archived ? '' : `<button class="btn" data-a="arch" data-id="${h.id}">Arhiviraj</button>`}<button class="btn d" data-a="del2" data-id="${h.id}">Obriši zauvijek</button></footer></div>`);
@@ -821,6 +854,8 @@ const A = {
   pset: o => { S.per = o.k === 'last' ? {k: 'last', n: +o.v} : o.k === 'all' ? {k: 'all'} : {k: o.k, v: o.v}; shut(); render(); },
   tpause: () => { const t = timer(); if (t) setTimer(t.on ? {h: t.h, on: false, acc: elapsed(t)} : {h: t.h, on: true, acc: t.acc, at: Date.now()}); },
   tsave: () => stopTimer(true), tdrop: () => stopTimer(false),
+  endp: o => { form.v.end = o.v; redraw(o); }, endall: () => { form.v.endAll = !form.v.endAll; redraw({}); },
+  'm-ok': o => { shut(); log(habit(o.id), S.date, {s: 'ok'}, 'Uspješan dan'); }, 'd-ok': o => log(habit(o.id), o.d, {s: 'ok'}, 'Uspješan dan'),
   allp: () => { form.v.all = !form.v.all; drawForm(); },
   note: o => logSheet(habit(o.id), o.d), 'm-un': o => log(habit(o.id), o.d, {s: ''}, 'Oznaka uklonjena'), cnote: o => logSheet(habit(o.id), today), 'm-add': o => { shut(); addStep(habit(o.id), S.date); },
   open: o => { S.sel = S.sel === o.id ? null : o.id; S.dp = ''; S.dm = 'm'; S.dt = 'stat'; S.hn = 30; $('detail').scrollTop = 0; render(); if (S.sel && innerWidth < 1120) $('detail').querySelector('[data-a=close]').focus({preventScroll: true}); },
@@ -846,7 +881,7 @@ const A = {
   sync: () => syncSheet(), ynow: () => Y.now(), yoff: () => { Y.off(); shut(); render(); toast('Sinkronizacija je isključena. Navike ostaju na ovom uređaju.'); },
   yshow: () => { const i = $('y-pass'), b = i.closest('form').querySelector('.chk'), on = i.type === 'password'; i.type = on ? 'text' : 'password'; b.setAttribute('aria-checked', on); b.firstChild.innerHTML = on ? ui('check') : ''; },
   yrules: async () => { try { await navigator.clipboard.writeText(RULES); toast('Pravila su kopirana'); } catch { const s = getSelection(); s.selectAllChildren($('y-rules')); toast(document.execCommand('copy') ? 'Pravila su kopirana' : 'Označena su. Kopiraj ih ručno.'); } },
-  pick: o => { const v = form.v; if (o.k === 'ft') v.freq.t = o.v; else if (o.k === 'kind') { if (v.kind !== o.v) { v.goal = o.v === 'limit' ? 0 : 1; v.freq.t = 'day'; } v.kind = o.v; } else v[o.k] = o.k === 'color' ? +o.v : o.v; redraw(o); },
+  pick: o => { const v = form.v; if (o.k === 'ft') v.freq.t = o.v; else if (o.k === 'kind') { if (v.kind !== o.v) { v.goal = o.v === 'limit' ? 0 : 1; v.freq.t = 'day'; delete v.end; delete v.endAll; } v.kind = o.v; } else v[o.k] = o.k === 'color' ? +o.v : o.v; redraw(o); },
   oncep: () => { form.v.once = !form.v.once; drawForm(); },
   wdp: o => { const d = wdOf(form.v), i = +o.i, n = d.includes(i) ? d.filter(x => x !== i) : [...d, i]; if (n.length) form.v.wd = n; redraw(o); },
   dayp: o => { const d = form.v.freq.days, i = +o.i; form.v.freq.days = d.includes(i) ? d.filter(x => x !== i) : [...d, i]; redraw(o); },
@@ -897,7 +932,7 @@ const dayClose = () => { if (!dm) return false; const b = dm.b; dm.e.remove(); d
 function dayMenu(b) {
   dayClose(); const h = habit(b.dataset.id), d = b.dataset.d; if (!h || d > today) return; const e = entry(h, d), it = (a, i, t) => `<button type="button" role="menuitem" data-a="${a}" data-id="${h.id}" data-d="${d}">${ui(i)}${t}</button>`;
   const m = document.createElement('div'); m.id = 'dmenu'; m.className = 'c' + h.color; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', cap(fmt(d, {day: 'numeric', month: 'long'})));
-  m.innerHTML = `<b>${cap(fmt(d, {weekday: 'long', day: 'numeric', month: 'long'}))}</b>` + (e.s === 'skip' ? '' : it('d-skip', 'skip-forward', 'Preskoči')) + (e.s === 'fail' ? '' : it('d-fail', 'x', QUIT(h) ? 'Posrtaj' : 'Nije uspjelo')) + it('note', 'square-pen', QUIT(h) ? 'Unesi bilješku' : 'Unesi količinu ili bilješku') + (e.v || e.s ? it('d-clear', 'undo-2', 'Očisti dan') : '');
+  m.innerHTML = `<b>${cap(fmt(d, {weekday: 'long', day: 'numeric', month: 'long'}))}</b>` + (ask(h, d) && e.s !== 'ok' && !over(h, d) ? it('d-ok', 'check', 'Uspješno') : '') + (e.s === 'skip' ? '' : it('d-skip', 'skip-forward', 'Preskoči')) + (e.s === 'fail' ? '' : it('d-fail', 'x', QUIT(h) ? 'Posrtaj' : 'Nije uspjelo')) + it('note', 'square-pen', QUIT(h) ? 'Unesi bilješku' : 'Unesi količinu ili bilješku') + (e.v || e.s ? it('d-clear', 'undo-2', 'Očisti dan') : '');
   $('app').append(m); const r = b.getBoundingClientRect(), w = m.offsetWidth, H = m.offsetHeight, y = r.bottom + 6 + H > innerHeight - 8 ? r.top - 6 - H : r.bottom + 6;
   m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px'; m.style.top = Math.max(8, y) + 'px'; b.classList.add('hd-on'); dm = {e: m, b}; hist();
 }
