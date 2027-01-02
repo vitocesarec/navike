@@ -47,7 +47,7 @@ r("  range: o => { S.range = +o.n; render(); },","""  gday: o => { S.date = o.d;
   odone: () => { const v = S.view; shut(); if (v !== 'navike') change(() => put('x_prefs', {[v]: 'order'})); },
   fold: o => change(() => put('x_prefs', {cl: {[o.v]: o.n === '1'}})),
   gs: o => change(() => put('x_prefs', {gs: o.v})), pt: o => { $('gcap').textContent = o.v; },
-  goal: o => o.v ? goalInfo(habit(o.id), o.v) : goalSheet(habit(o.id), ''), gedit: o => goalSheet(habit(o.id), o.v), gnext: o => goalSheet(habit(o.id), o.v, null, true), cele: o => { celeOff(); goalOpen(o.id, o.v); }, gpick: () => sheet(`<div class="fm">${head('Za koju naviku?')}<div class="menu plain">${active().map(h => `<button data-a="goal" data-id="${h.id}" data-v="">${ico(h)}${esc(h.name)}</button>`).join('')}</div></div>`), gk: o => { form.v.k = o.v; goalSheet(habit(form.id), '', form.v); }, gm: o => { form.v.m = o.v; goalSheet(habit(form.id), '', form.v); },
+  goal: o => o.v ? goalInfo(habit(o.id), o.v) : goalSheet(habit(o.id), ''), gedit: o => goalSheet(habit(o.id), o.v), gnext: o => goalSheet(habit(o.id), o.v, null, true), cele: o => { celeOff(); goalOpen(o.id, o.v); }, gpick: () => sheet(`<div class="fm">${head('Za koju naviku?')}<div class="menu plain">${live().map(h => `<button data-a="goal" data-id="${h.id}" data-v="">${ico(h)}${esc(h.name)}</button>`).join('')}</div></div>`), gk: o => { form.v.k = o.v; goalSheet(habit(form.id), '', form.v); }, gm: o => { form.v.m = o.v; goalSheet(habit(form.id), '', form.v); },
   gdel: () => { const {id, v} = form, h = habit(id), old = h.gl[v.old]; shut(); change(() => put('h_' + id, {gl: {[v.old]: null}})); toast('Cilj je uklonjen', () => change(() => put('h_' + id, {gl: {[v.old]: old}}))); },
   per: () => { form = {k: 'per', v: {k: S.per.k === 'month' || S.per.k === 'year' ? S.per.k : 'days'}}; perSheet(); },
   pk: o => { form.v.k = o.v; perSheet(); },
@@ -433,6 +433,16 @@ r("l_[a-z0-9]+_\\d{4})$/.test(k)","l_[a-z0-9]+_\\d{4}|x_dan)$/.test(k)")
 # kartice u Napretku: glatki mali graf desno, s ispunom
 r('<path d="M3,${h - 1}H${w - 3}" stroke="var(--line)"/><path d="${p}"','<path d="${p}L${x(vals.length - 1)},${h}L3,${h}Z" fill="${c}" opacity=".13"/><path d="${p}"')
 s=s.replace("'Nije uspjelo'","'Neuspješno'").replace("'Označeno kao neuspjelo'","'Označeno kao neuspješno'")
+# pauza
+r("${b('edit', 'pencil', 'Uredi naviku')}","${b('edit', 'pencil', 'Uredi naviku')}${h.archived ? '' : b('pz', onPause(h) ? 'play' : 'pause', onPause(h) ? 'Nastavi naviku' : 'Pauziraj naviku')}")
+r("  arch: o =>",'''  pz: o => {
+    const h = habit(o.id), was = h.pz, on = !onPause(h), y = add(today, -1); shut();
+    if (on && timer()?.h === h.id) stopTimer(true);
+    // pauza i nastavak istog dana ne ostavljaju trag; pauza odmah nakon nastavka spaja se s prethodnom
+    const pz = on ? was.some(x => x.b === y) ? was.map(x => x.b === y ? {a: x.a} : x) : [...was, {a: today}] : was.flatMap(x => x.b ? [x] : x.a > y ? [] : [{a: x.a, b: y}]);
+    change(() => put('h_' + h.id, {pz})); toast(on ? `${h.name}: pauzirano` : `${h.name}: nastavljeno`, () => change(() => put('h_' + h.id, {pz: was})));
+  },
+  arch: o =>''')
 # kraj dana
 r("  allp: () =>","  endp: o => { form.v.end = o.v; redraw(o); }, endall: () => { form.v.endAll = !form.v.endAll; redraw({}); },\n  'm-ok': o => { shut(); log(habit(o.id), S.date, {s: 'ok'}, 'Uspješan dan'); }, 'd-ok': o => log(habit(o.id), o.d, {s: 'ok'}, 'Uspješan dan'),\n  allp: () =>")
 r("v.freq.t = 'day'; } v.kind = o.v;","v.freq.t = 'day'; delete v.end; delete v.endAll; } v.kind = o.v;")

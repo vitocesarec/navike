@@ -39,6 +39,7 @@ const PRIJE = {app: [
   ["`Uspješan ${n} moraš potvrditi ${", "`To make ${n} count, confirm it with ${"],
   ["`ostaje samo ${dow(e) === 6 ? 'nedjelja' : 'sutra'}`", "`only ${dow(e) === 6 ? 'Sunday' : 'tomorrow'} to go`"],
   ["'tjedana' : 'dana'))} iznad granice`", "'tjedana' : 'dana'))} over the limit`"],
+  ["`Od ${sd(h.pz", "`Since ${sd(h.pz"],
   ["' u ' + x.t", "' at ' + x.t"],
   ["' u ' + MLOK", "' in ' + MLOK"],
   ["GT[x].replace(' cilj', '')", "GT[x].replace(' goal', '')"],

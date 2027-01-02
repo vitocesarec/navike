@@ -2,7 +2,7 @@
    freq.t: day | days | sum (goal je ukupno u tjednu) | month (goal je ukupno u mjesecu)
    gh: povijest ciljeva [{to, goal}] - razdoblja do datuma `to` ocjenjuju se starim ciljem */
 const GKINDS = ['week', 'month', 'year', 'total'];
-const ENDS = ['fail', 'skip', 'done'];
+const ENDS = ['fail', 'skip', 'done'], YMD = /^\d{4}-\d\d-\d\d$/;
 const norm = (id, h) => {
   const lim = h.kind === 'limit', old = h.freq?.t === 'week';
   const t = old ? 'sum' : (lim ? ['sum', 'month'] : ['days', 'sum', 'month']).includes(h.freq?.t) ? h.freq.t : 'day';
@@ -16,12 +16,16 @@ const norm = (id, h) => {
     wd: (w => w.length ? w : [0, 1, 2, 3, 4, 5, 6])((Array.isArray(h.wd) ? h.wd : []).filter(i => i >= 0 && i < 7)), // dani kad se radi na tjednoj ili mjesečnoj navici; zadano svi
     once: !!h.once && !lim && (t === 'sum' || t === 'month') && h.unit !== 'h' && h.unit !== 'min', // najviše jednom dnevno: dodir stavlja i skida kvačicu
     eh: (Array.isArray(h.eh) ? h.eh : []).filter(x => /^\d{4}-\d\d-\d\d$/.test(x?.d) && ENDS.includes(x.v)).sort((a, b) => a.d < b.d ? -1 : 1), // kraj dana: [{d, v}] vrijedi za dane od d nadalje
+    pz: (Array.isArray(h.pz) ? h.pz : []).filter(x => YMD.test(x?.a) && (!x.b || YMD.test(x.b) && x.b >= x.a)), // pauze: [{a, b}] od dana a do dana b; bez b pauza još traje
     archived: !!h.archived, order: +h.order || 0};
 };
 let cache = {};
 const memo = (k, f) => k in cache ? cache[k] : cache[k] = f();
 const all = () => memo('all', () => Object.keys(docs).filter(k => k.startsWith('h_')).map(k => norm(k.slice(2), docs[k])).sort((a, b) => a.order - b.order));
 const active = () => all().filter(h => !h.archived);
+/* Pauza: dani bez ispunjenog cilja računaju se kao preskočeni, pa ne ulaze u prosjek i ne prekidaju niz. Unosi se ne mijenjaju. */
+const onPause = h => h.pz.some(x => !x.b), paused = (h, a, b = a) => h.pz.some(x => x.a <= b && (!x.b || x.b >= a));
+const live = () => active().filter(h => !onPause(h));
 const habit = id => all().find(h => h.id === id);
 const entry = (h, d) => docs[`l_${h.id}_${d.slice(0, 4)}`]?.d?.['m' + d.slice(5, 7) + d.slice(8)] || {};
 const L = h => h.kind === 'limit', PER = h => h.freq.t === 'sum' || h.freq.t === 'month', QUIT = h => L(h) && !h.goal, MON = h => h.freq.t === 'month', ONE = h => h.goal === 1 && !L(h) && !PER(h);
@@ -42,7 +46,7 @@ const endDef = k => k === 'limit' ? 'done' : 'fail';
 const endAt = (h, d) => h.eh.findLast(x => x.d <= d)?.v ?? endDef(h.kind);
 const mark = e => e.s === 'ok' ? '' : e.s || '';
 const ask = (h, d) => L(h) && endAt(h, pE(h, pS(h, d))) !== 'done'; // loša navika koja traži potvrdu
-const auto = (h, d) => PER(h) || d >= today || !due(h, d) || entry(h, d).s || (L(h) ? entry(h, d).v || !ask(h, d) : met(h, d)) ? '' : endAt(h, d);
+const auto = (h, d) => paused(h, d) && d >= h.start && !entry(h, d).s && !(L(h) ? over(h, d) : PER(h) ? entry(h, d).v : met(h, d)) ? 'skip' : PER(h) || d >= today || !due(h, d) || entry(h, d).s || (L(h) ? entry(h, d).v || !ask(h, d) : met(h, d)) ? '' : endAt(h, d);
 const won = (h, d) => done(h, d) || auto(h, d) === 'done';
 const done = (h, d) => { const e = entry(h, d); return mark(e) ? false : L(h) ? !auto(h, d) && d >= h.start && d <= today && !over(h, d) : PER(h) ? e.v > 0 : met(h, d); };
 // neuspješan dan s dijelom količine i dalje vrijedi toliko koliko je napravljeno; puna količina uz oznaku neuspjeha vrijedi 0
@@ -59,10 +63,11 @@ const perf = (h, a, b) => memo(`p${h.id}${a}${b}`, () => {
   if (a > b) return o;
   for (let s = pS(h, a); s <= b; s = pAdd(h, s, 1)) {
     const e = PER(h) ? {} : entry(h, s), v = pVal(h, s), g = goalAt(h, s), open = pE(h, s) >= today;
-    o.total += v; o.peak = Math.max(o.peak, v);
+    const off = !e.s && paused(h, s, pE(h, s)) && (L(h) ? v <= g + .01 : v < g - .01);
+    if (!off) o.total += v; o.peak = Math.max(o.peak, v);
     if (!PER(h) && !due(h, s) && !v && !e.s) { o.cells.push({s, v, g, r: 0, t: 'no'}); continue; }
-    o.len++;
-    if (e.s === 'skip') { o.skips++; o.cells.push({s, v, g, r: 0, t: 'skip'}); continue; }
+    if (!off) o.len++; // pauzirani dani ne ulaze ni u prosječnu količinu
+    if (e.s === 'skip' || off) { o.skips++; o.cells.push({s, v, g, r: 0, t: 'skip'}); continue; }
     let bad = e.s === 'fail' || v > g + .01 && L(h), ok = L(h) ? !bad : !e.s && v >= g - .01;
     if (!open && !e.s && (L(h) ? !v && ask(h, s) && !(PER(h) && okIn(h, s, pE(h, s))) : !ok)) { // kraj dana bez ispunjenja
       const x = endAt(h, pE(h, s)); if (x === 'skip') { o.skips++; o.cells.push({s, v, g, r: 0, t: 'skip'}); continue; } if (x === 'done') ok = true; else if (L(h)) { bad = true; ok = false; }
