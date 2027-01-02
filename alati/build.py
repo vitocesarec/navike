@@ -232,7 +232,7 @@ r("""    if (v) docs[id] = v;
   cache = {};""","""    if (v) docs[id] = v;
   }
   const ch = [...new Set([...Object.keys(old), ...Object.keys(docs)])].filter(k => !eq(old[k], docs[k]));
-  if (ch.some(k => k[0] !== 'x')) cache = {};
+  if (ch.some(k => k[0] !== 'x' || k === 'x_pauza')) cache = {};
   dayH = Math.max(0, Math.min(12, docs.x_dan?.h | 0)); const nd = newDay();
   return nd || ch.length > 0;""")
 r("busy[id] = 0; rebuild(); render();","busy[id] = 0; if (rebuild()) render();")
@@ -263,7 +263,7 @@ r("document.querySelectorAll('[data-sk]').forEach(e => e.scrollLeft = sk[e.datas
 r("(e.dataset.sk === 'chips' ? 0 : 1e5));","(e.dataset.sk === 'chips' ? 0 : 1e5); });")
 r("if (k && !$('dlg').open) [","if (k && !$('dlg').open && keyOf(document.activeElement) !== k) [")
 r("$('side').innerHTML = `","paint('side', `"); r("<span>${n}</span></button>`).join('')}</nav>`;\n","<span>${n}</span></button>`).join('')}</nav>`);\n")
-r("$('tabs').innerHTML = tabs","paint('tabs', tabs"); r("aria-label=\"Nova navika\">${ui('plus')}</button>`;\n  const t = mode","aria-label=\"Nova navika\">${ui('plus')}</button>`);\n  const t = mode")
+r("$('tabs').innerHTML = tabs","paint('tabs', tabs"); r(".join('');\n  const t = mode",".join(''));\n  const t = mode")
 r("$('timer').innerHTML = h ? `","paint('timer', h ? `");r("data-a=\"tsave\">Spremi</button></div>` : '';","data-a=\"tsave\">Spremi</button></div>` : '');")
 # dok detalji na mobitelu pokrivaju cijeli ekran, popis iza njih ne crta se
 r("const pm = paint('main',","const pm = !(S.sel && last.main?.key === S.view && $('app').classList.contains('open') && innerWidth <= 759) && paint('main',")
@@ -429,18 +429,37 @@ if (PWA) {
 // Povlačenje retka. Okomito""")
 r("const tick = () => { const n = now(); if (n !== today) { const was = S.date === today; today = n; if (was) S.date = n; cache = {}; render(); } };","const tick = () => { if (newDay()) render(); };")
 r("function rebuild() {","// prijelaz na novi dan ili pomak početka dana\nfunction newDay() { const n = now(); if (n === today) return false; if (S.date === today) S.date = n; today = n; cache = {}; return true; }\nfunction rebuild() {")
-r("l_[a-z0-9]+_\\d{4})$/.test(k)","l_[a-z0-9]+_\\d{4}|x_dan)$/.test(k)")
+r("l_[a-z0-9]+_\\d{4})$/.test(k)","l_[a-z0-9]+_\\d{4}|x_dan|x_pauza)$/.test(k)")
 # kartice u Napretku: glatki mali graf desno, s ispunom
 r('<path d="M3,${h - 1}H${w - 3}" stroke="var(--line)"/><path d="${p}"','<path d="${p}L${x(vals.length - 1)},${h}L3,${h}Z" fill="${c}" opacity=".13"/><path d="${p}"')
 s=s.replace("'Nije uspjelo'","'Neuspješno'").replace("'Označeno kao neuspjelo'","'Označeno kao neuspješno'")
+# postavke su zasebna kartica
+r('napredak: progress, navike: manage}','napredak: progress, navike: manage, postavke: settings}')
+s=s.replace("if (S.view === 'navike') render()","if (S.view === 'postavke') render()")
+# traka s danima
+r("  const t = $('detail').scrollTop; detail();","  paint('dock', dock(), S.view);\n  const t = $('detail').scrollTop; detail();")
+r("'#side,#main,#detail,#tabs'","'#side,#main,#detail,#tabs,#dock'")
+# dovršena navika: traka preko dana s brojem preostalih, krugom dana i crtom u bojama
+r("  const t = $('toast'); t.textContent = '';","  const t = $('toast'); t.textContent = ''; t.style.cssText = '';")
+r("function sheet(html) {",'''function cheer(undo) {
+  const s = dayScore(today), left = s.n - s.k, p = s.n ? s.k / s.n : 1;
+  toast(!s.n ? 'Bravo!' : left ? `${pl(left, 'Bravo! Ostala je još', 'Bravo! Ostale su još', 'Bravo! Ostalo je još')} ${left} ${pl(left, 'navika', 'navike', 'navika')}.` : 'Bravo! Sve dnevne navike su gotove.', undo);
+  const t = $('toast'), m = innerWidth <= 759, k = $('dock'), r = k.offsetHeight && !$('app').classList.contains('open') ? k.getBoundingClientRect() : null, b = $('tabs').getBoundingClientRect();
+  t.className = 'on win'; t.insertAdjacentHTML('beforeend', `<i class="pie" style="--p:${Math.round(p * 100)}%" aria-hidden="true"></i><em aria-hidden="true"></em>`);
+  // na mobitelu traka sjeda točno preko dana; u detaljima navike na dno zaslona
+  if (m) { t.style.cssText = r ? `bottom:${Math.round(innerHeight - r.bottom)}px;height:${Math.round(r.height)}px` : `bottom:${$('app').classList.contains('open') ? 0 : Math.round(innerHeight - b.top)}px;height:72px`; t.style.margin = '0'; }
+}
+function sheet(html) {''')
 # pauza
-r("${b('edit', 'pencil', 'Uredi naviku')}","${b('edit', 'pencil', 'Uredi naviku')}${h.archived ? '' : b('pz', onPause(h) ? 'play' : 'pause', onPause(h) ? 'Nastavi naviku' : 'Pauziraj naviku')}")
+r("${b('edit', 'pencil', 'Uredi naviku')}","${b('edit', 'pencil', 'Uredi naviku')}${h.archived ? '' : b('pz', ownPause(h) ? 'play' : 'pause', ownPause(h) ? 'Nastavi naviku' : 'Pauziraj naviku')}")
 r("  arch: o =>",'''  pz: o => {
-    const h = habit(o.id), was = h.pz, on = !onPause(h), y = add(today, -1); shut();
+    const h = habit(o.id), was = h.pz, pz = pzFlip(was), on = pz.some(x => !x.b); shut();
     if (on && timer()?.h === h.id) stopTimer(true);
-    // pauza i nastavak istog dana ne ostavljaju trag; pauza odmah nakon nastavka spaja se s prethodnom
-    const pz = on ? was.some(x => x.b === y) ? was.map(x => x.b === y ? {a: x.a} : x) : [...was, {a: today}] : was.flatMap(x => x.b ? [x] : x.a > y ? [] : [{a: x.a, b: y}]);
     change(() => put('h_' + h.id, {pz})); toast(on ? `${h.name}: pauzirano` : `${h.name}: nastavljeno`, () => change(() => put('h_' + h.id, {pz: was})));
+  },
+  apz: () => {
+    const was = appPz(), pz = pzFlip(was), on = pz.some(x => !x.b); if (on && timer()) stopTimer(true);
+    change(() => put('x_pauza', {pz})); toast(on ? 'Aplikacija je pauzirana' : 'Aplikacija je nastavljena', () => change(() => put('x_pauza', {pz: was})));
   },
   arch: o =>''')
 # kraj dana
@@ -471,7 +490,7 @@ h=open('index.v3.html').read()
 def q(a,b):
     global h
     assert a in h,a[:80]; h=h.replace(a,b,1)
-q('  <nav id="tabs"','  <div id="timer"></div>\n  <nav id="tabs"')
+q('  <nav id="tabs"','  <div id="timer"></div>\n  <div id="dock"></div>\n  <nav id="tabs"')
 q(".c7{--c:light-dark(#c8342b,#ff8a80)}",".c7{--c:light-dark(#c8342b,#ff8a80)}.c8{--c:light-dark(#0b7ba6,#5cc8ef)}.c9{--c:light-dark(#657a00,#cfe04a)}.c10{--c:light-dark(#5a628f,#b9c0ee)}.c11{--c:light-dark(#a81fb0,#f08af5)}")
 q(".cols{display:grid;grid-template-columns:repeat(8,1fr)}",".cols{display:grid;grid-template-columns:repeat(6,1fr)}")
 q('content="width=device-width,initial-scale=1"','content="width=device-width,initial-scale=1,interactive-widget=resizes-content"') # tipkovnica smanjuje prostor, pa obrazac ostaje iznad nje
@@ -487,4 +506,7 @@ css=open('add.css').read()
 q('<dialog id="dlg">','<style>\n'+css+'</style>\n\n<dialog id="dlg">')
 q("prati nizove,","prati nizove i tjedne ciljeve, mjeri vrijeme,")
 q('<title>Ritam navika</title>','<title>Navike</title>')
+# tamnija plava za plohe, malo svjetlija ista za tekst i ikone (čitljivost)
+q('--blue:light-dark(#1f5fe6,#6c9bff);--onblue:light-dark(#fff,#0c1630);','--blue:#3662cb;--onblue:#fff;--bl:light-dark(#2b55b8,#6590f2);')
+import re as _re; h=_re.sub(r'(?<![\w-])color:var\(--blue\)','color:var(--bl)',h); h=h.replace('.c0{--c:light-dark(#1f5fe6,#7aa5ff)}','.c0{--c:light-dark(#2b55b8,#6590f2)}')
 open('/home/claude/ritam/index.html','w').write(h)

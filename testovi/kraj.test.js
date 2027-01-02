@@ -27,5 +27,5 @@ await edit('ekr','fail',true);ok('granica: unos potvrđuje, prekoračenje i praz
 await edit('igr','fail',true);ok('tjedna granica bez unosa pada',/^0/.test(await hero()),(await hero()).slice(0,20));await back();await J(()=>document.querySelector('.row .sw [data-a=m-ok][data-id=igr]').click());await day('23');await open('igr');ok('potvrda u tjednu vrijedi za cijeli tjedan',/^1/.test(await hero()),(await hero()).slice(0,20));await back();
 await p.tap('#tabs [data-v=napredak]');await w(300);
 // promjena vrste vraća zadano
-await p.tap('#tabs .add');await p.tap('[data-a=endp][data-v=skip]');await p.tap('[data-a=pick][data-v=limit]');ok('promjena vrste vraća zadano',await J(()=>document.querySelector('[data-a=endp][aria-pressed=true]').textContent)==='Uspješno');
+await p.evaluate(()=>{if(!document.querySelector('[data-a=new]'))document.querySelector('#tabs [data-v=danas]').click();document.querySelector('[data-a=new]').click()});await p.tap('[data-a=endp][data-v=skip]');await p.tap('[data-a=pick][data-v=limit]');ok('promjena vrste vraća zadano',await J(()=>document.querySelector('[data-a=endp][aria-pressed=true]').textContent)==='Uspješno');
 ok('bez grešaka',!E.length,E.join());await b.close();process.exit(bad)})().catch(e=>{console.log('PAD',e.stack.slice(0,600));process.exit(1)});

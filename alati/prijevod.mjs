@@ -39,6 +39,8 @@ const PRIJE = {app: [
   ["`Uspješan ${n} moraš potvrditi ${", "`To make ${n} count, confirm it with ${"],
   ["`ostaje samo ${dow(e) === 6 ? 'nedjelja' : 'sutra'}`", "`only ${dow(e) === 6 ? 'Sunday' : 'tomorrow'} to go`"],
   ["'tjedana' : 'dana'))} iznad granice`", "'tjedana' : 'dana'))} over the limit`"],
+  ["`${pl(left, 'Bravo! Ostala je još', 'Bravo! Ostale su još', 'Bravo! Ostalo je još')} ${left} ${pl(left, 'navika', 'navike', 'navika')}.`", "`You did it. ${left} ${pl(left, 'habit', 'habits', 'habits')} left.`"],
+  ["Od ${sd(appFrom())}", "Since ${sd(appFrom())}"],
   ["`Od ${sd(h.pz", "`Since ${sd(h.pz"],
   ["' u ' + x.t", "' at ' + x.t"],
   ["' u ' + MLOK", "' in ' + MLOK"],
@@ -49,7 +51,7 @@ const PRIJE = {app: [
   ["`${nm} je ${on ? 'isključen' : 'uključen'}`", "`${nm} is ${on ? 'off' : 'on'}`"],
 ], most: [], pin: []};
 // kratke riječi koje su ujedno i oznake u kodu prevode se samo u ovom okruženju
-const OZNAKE = new Set(['i', 'danas', 'navike', 'napredak', 'navika', 'pc', 'mobitel', 'ga', 'za', 'min', 'zak', 'on', 'no', 'cal', 'cur', 'raw', 'ja']);
+const OZNAKE = new Set(['i', 'postavke', 'danas', 'navike', 'napredak', 'navika', 'pc', 'mobitel', 'ga', 'za', 'min', 'zak', 'on', 'no', 'cal', 'cur', 'raw', 'ja']);
 const OKRUZENJE = [[/d === today \? '$/, 'danas', 'today'], [/=== today \? '$/, 'danas', 'today'], [/pl\(n, '$/, 'navika', 'habit'], [/pl\(n, 'navika', '$/, 'navike', 'habits'], [/pl\(n, 'navika', 'navike', '$/, 'navika', 'habits'], [/d === today \? '$/, ' danas', ' today']];
 const R = Object.fromEntries(fs.readFileSync(new URL('./rjecnik-en.txt', import.meta.url), 'utf8').split('\n').filter(l => l[0] !== '#' && l.includes(' = ')).map(l => { const i = l.indexOf(' = '); return [l.slice(0, i), l.slice(i + 3)]; }));
 const PUSTI = new Set(fs.readFileSync(new URL('./rjecnik-en.txt', import.meta.url), 'utf8').split('\n').filter(l => l.startsWith('= ')).map(l => l.slice(2)));

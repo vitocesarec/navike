@@ -2,7 +2,7 @@
    freq.t: day | days | sum (goal je ukupno u tjednu) | month (goal je ukupno u mjesecu)
    gh: povijest ciljeva [{to, goal}] - razdoblja do datuma `to` ocjenjuju se starim ciljem */
 const GKINDS = ['week', 'month', 'year', 'total'];
-const ENDS = ['fail', 'skip', 'done'], YMD = /^\d{4}-\d\d-\d\d$/;
+const ENDS = ['fail', 'skip', 'done'], YMD = /^\d{4}-\d\d-\d\d$/, pzOk = l => (Array.isArray(l) ? l : []).filter(x => YMD.test(x?.a) && (!x.b || YMD.test(x.b) && x.b >= x.a));
 const norm = (id, h) => {
   const lim = h.kind === 'limit', old = h.freq?.t === 'week';
   const t = old ? 'sum' : (lim ? ['sum', 'month'] : ['days', 'sum', 'month']).includes(h.freq?.t) ? h.freq.t : 'day';
@@ -16,7 +16,7 @@ const norm = (id, h) => {
     wd: (w => w.length ? w : [0, 1, 2, 3, 4, 5, 6])((Array.isArray(h.wd) ? h.wd : []).filter(i => i >= 0 && i < 7)), // dani kad se radi na tjednoj ili mjesečnoj navici; zadano svi
     once: !!h.once && !lim && (t === 'sum' || t === 'month') && h.unit !== 'h' && h.unit !== 'min', // najviše jednom dnevno: dodir stavlja i skida kvačicu
     eh: (Array.isArray(h.eh) ? h.eh : []).filter(x => /^\d{4}-\d\d-\d\d$/.test(x?.d) && ENDS.includes(x.v)).sort((a, b) => a.d < b.d ? -1 : 1), // kraj dana: [{d, v}] vrijedi za dane od d nadalje
-    pz: (Array.isArray(h.pz) ? h.pz : []).filter(x => YMD.test(x?.a) && (!x.b || YMD.test(x.b) && x.b >= x.a)), // pauze: [{a, b}] od dana a do dana b; bez b pauza još traje
+    pz: pzOk(h.pz), // pauze: [{a, b}] od dana a do dana b; bez b pauza još traje
     archived: !!h.archived, order: +h.order || 0};
 };
 let cache = {};
@@ -24,8 +24,12 @@ const memo = (k, f) => k in cache ? cache[k] : cache[k] = f();
 const all = () => memo('all', () => Object.keys(docs).filter(k => k.startsWith('h_')).map(k => norm(k.slice(2), docs[k])).sort((a, b) => a.order - b.order));
 const active = () => all().filter(h => !h.archived);
 /* Pauza: dani bez ispunjenog cilja računaju se kao preskočeni, pa ne ulaze u prosjek i ne prekidaju niz. Unosi se ne mijenjaju. */
-const onPause = h => h.pz.some(x => !x.b), paused = (h, a, b = a) => h.pz.some(x => x.a <= b && (!x.b || x.b >= a));
-const live = () => active().filter(h => !onPause(h));
+// Uz pauzu pojedine navike postoji i pauza cijele aplikacije (dokument x_pauza, vrijedi na svim uređajima)
+const appPz = () => memo('pz', () => pzOk(docs.x_pauza?.pz)), appFrom = () => appPz().find(x => !x.b)?.a, ownPause = h => h.pz.some(x => !x.b), onPause = h => ownPause(h) || !!appFrom();
+const inPz = (l, a, b) => l.some(x => x.a <= b && (!x.b || x.b >= a)), paused = (h, a, b = a) => inPz(h.pz, a, b) || inPz(appPz(), a, b);
+const live = () => active().filter(h => !ownPause(h));
+/* Uključi ili isključi pauzu. Pauza i nastavak istog dana ne ostavljaju trag; pauza odmah nakon nastavka spaja se s prethodnom. */
+const pzFlip = was => { const y = add(today, -1); return was.some(x => !x.b) ? was.flatMap(x => x.b ? [x] : x.a > y ? [] : [{a: x.a, b: y}]) : was.some(x => x.b === y) ? was.map(x => x.b === y ? {a: x.a} : x) : [...was, {a: today}]; };
 const habit = id => all().find(h => h.id === id);
 const entry = (h, d) => docs[`l_${h.id}_${d.slice(0, 4)}`]?.d?.['m' + d.slice(5, 7) + d.slice(8)] || {};
 const L = h => h.kind === 'limit', PER = h => h.freq.t === 'sum' || h.freq.t === 'month', QUIT = h => L(h) && !h.goal, MON = h => h.freq.t === 'month', ONE = h => h.goal === 1 && !L(h) && !PER(h);
@@ -139,10 +143,11 @@ function log(h, d, patch, msg) {
   if (!patch.e) e.e = packLogs(logs({v: e.v, e: [...packLogs(logs(old)), ...(up > 0 ? [`${d === today ? p2(x.getHours()) + ':' + p2(x.getMinutes()) : ''}|${up}`] : [])]}));
   if (!e.e.length && !old.e) delete e.e;
   const w = x => put(`l_${h.id}_${d.slice(0, 4)}`, {h: h.id, d: {['m' + d.slice(5, 7) + d.slice(8)]: x}});
-  const was = metGoals(h);
+  const was = metGoals(h), had = done(h, d);
   change(() => { w(e); if (early) put('h_' + h.id, {start: d}); });
   const hn = habit(h.id), now = hn ? metGoals(hn).filter(k => !was.includes(k)) : []; if (now.length) celebrate(now.map(k => [hn, k]));
-  if (msg) toast(msg, () => change(() => { w({v: old.v || 0, s: old.s || '', n: old.n || '', ...(e.e ? {e: old.e || []} : {})}); if (early) put('h_' + h.id, {start: h.start}); }));
+  const undo = () => change(() => { w({v: old.v || 0, s: old.s || '', n: old.n || '', ...(e.e ? {e: old.e || []} : {})}); if (early) put('h_' + h.id, {start: h.start}); });
+  if (msg) d === today && hn && !had && !L(hn) && (!PER(hn) || hn.once) && !now.length && done(hn, d) ? cheer(undo) : toast(msg, undo);
 }
 function addStep(h, d) {
   const e = entry(h, d), v = Math.round(((e.v || 0) + h.step) * 1e4) / 1e4;

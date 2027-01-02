@@ -11,7 +11,7 @@ const ie=await s.send('Page.getInstallabilityErrors');ok('može se instalirati',
 const mf=await s.send('Page.getAppManifest');ok('manifest bez grešaka',!mf.errors.length);
 // kopija iz Android aplikacije
 const docs=N;fs.writeFileSync('/tmp/k2.json',JSON.stringify({app:'ritam',version:1,docs}));
-await p.tap('#tabs [data-v=navike]');ok('piše mobitel',/ovom mobitelu/.test(await p.textContent('#main')));await p.setInputFiles('#importfile','/tmp/k2.json');await w(700);ok('uvoz kopije',await p.locator('.mrow').count()===7,await p.textContent('#toast'));
+await p.tap('#tabs [data-v=postavke]');ok('piše mobitel',/ovom mobitelu/.test(await p.textContent('#main')));await p.setInputFiles('#importfile','/tmp/k2.json');await w(700);await p.tap('#tabs [data-v=navike]');await w(200);ok('uvoz kopije',await p.locator('.mrow').count()===7,await p.textContent('#toast'));
 const st=()=>p.evaluate(()=>[document.querySelector('#tabs [aria-current]').dataset.v,document.getElementById('app').classList.contains('open'),document.getElementById('dlg').open].join());
 await p.goBack();await w(200);ok('Natrag s Navike na Danas',await st()==='danas,false,false',await st());
 await p.tap('#tabs [data-v=napredak]');await w(150);await p.locator('.ch').first().tap();await w(200);await p.tap('#detail [data-a=more]');await w(200);ok('tri razine otvorene',await st()==='napredak,true,true',await st());
