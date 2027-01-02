@@ -262,7 +262,7 @@ function progress() {
 }
 
 /* ---------- Popis navika ---------- */
-const VERZIJA = '1.19'; // povećaj pri svakoj objavi
+const VERZIJA = '1.20'; // povećaj pri svakoj objavi
 const pauseBox = () => `<section class="sec"><h2>Pauza</h2><p class="soft">${appFrom() ? `Cijela aplikacija je pauzirana od ${sd(appFrom())}. Kad nastaviš, navike se vraćaju na Danas.` : 'Pauziraj cijelu aplikaciju, npr. dok si na putu ili bolestan. Svi dani se preskaču, a prosjek i nizovi ostaju.'}</p><div class="wrap"><button class="btn ${appFrom() ? 'p' : ''}" data-a="apz">${ui(appFrom() ? 'play' : 'pause')}${appFrom() ? 'Nastavi aplikaciju' : 'Pauziraj aplikaciju'}</button></div></section>`;
 const pzFrom = h => `Od ${sd(h.pz.find(x => !x.b).a)}`;
 function manage() {
@@ -290,11 +290,14 @@ const pager = (k, html) => `<div class="pg" data-pg="${k}"><div class="pgt">${ht
 function calPage(h, dm, sp) {
   if (dm === 'y') return `<div class="yr">${Array.from({length: 12}, (_, k) => moBlock(`${sp}-${p2(k + 1)}-01`, h.start, `${sp}-12-31`, d => dayCell(h, d), false)).join('')}</div>`;
   // šest tjedana od ponedjeljka; dani susjednih mjeseci su blijedi. Ispunjeni dani zaredom spajaju se u traku,
-  // × je neuspješno, strelica preskočeno, a dan s dijelom količine zadrži broj i puni se odozdo, sa znakom u kutu
-  const a = mon(sp + '-01'), C = Array.from({length: 42}, (_, i) => { const d = add(a, i); return [d, d > today ? 'no' : state(h, d)]; }), on = i => C[i][1] === 'done';
+  // koju crta prvi dan niza (--n dana). Navike s količinom pune se odozdo i nemaju × (ni za 0); × je za navike koje su samo da ili ne.
+  // Strelica je preskočeno, uz dio količine stoji u kutu
+  const a = mon(sp + '-01'), C = Array.from({length: 42}, (_, i) => { const d = add(a, i); return [d, d > today ? 'no' : state(h, d)]; }), on = i => C[i][1] === 'done', om = i => C[i][0].slice(0, 7) !== sp, qn = !L(h) && !PER(h) && !ONE(h),
+    seg = (i, k) => { const j = i + k; return Math.floor(j / 7) === Math.floor(i / 7) && j >= 0 && on(j) ? om(j) === om(i) ? 2 : 1 : 0; }; // susjed u nizu: 2 isti mjesec, 1 drugi
   return `<div class="cal">${DN.map(n => `<em>${n}</em>`).join('')}${C.map(([d, t], i) => {
-    const p = ['done', 'no', 'skip'].includes(t) && !(t === 'skip' && entry(h, d).v) ? 0 : part(h, d), miss = !L(h) && !PER(h) && (t === 'fail' || d < today && due(h, d) && (!t || t === 'part')), z = t === 'skip' ? ui('arrow-right') : miss || t === 'fail' ? ui('x') : '', w = i % 7;
-    return `<button data-a="cal" data-id="${h.id}" data-d="${d}" ${p ? `style="--p:${Math.round(Math.max(.14, Math.min(.9, p)) * 100)}%"` : ''} class="${t} ${miss ? 'miss' : ''} ${p ? 'pt' : ''} ${on(i) && w && on(i - 1) ? 'jl' : ''} ${on(i) && w < 6 && on(i + 1) ? 'jr' : ''} ${d.slice(0, 7) === sp ? '' : 'om'} ${d === today ? 'today' : ''} ${entry(h, d).n ? 'nt' : ''}" ${d > today ? 'disabled' : ''} aria-label="${fmt(d, {day: 'numeric', month: 'long'})}: ${{done: 'uspješno', part: 'djelomično', skip: 'preskočeno', fail: 'neuspješno', no: 'nije planirano'}[t] || (miss ? 'neuspješno' : 'nije označeno')}${p ? `, ${Math.round(p * 100)} % cilja` : ''}"><b>${z && !p ? z : +d.slice(8)}</b>${z && p ? `<u>${z}</u>` : ''}</button>`; }).join('')}</div>`;
+    const p = ['done', 'no', 'skip'].includes(t) && !(t === 'skip' && entry(h, d).v) ? 0 : part(h, d), miss = !L(h) && !PER(h) && (t === 'fail' || d < today && due(h, d) && (!t || t === 'part')), zero = qn && miss && !p, z = t === 'skip' ? ui('arrow-right') : (miss || t === 'fail') && !qn && !p ? ui('x') : '';
+    let n = 1, e = i, l = 0; if (on(i)) { l = seg(i, -1); while (seg(e, 1) === 2) { e++; n++; } }
+    return `<button data-a="cal" data-id="${h.id}" data-d="${d}" ${p || zero ? `style="--p:${zero ? 0 : Math.round(Math.max(.14, Math.min(.9, p)) * 100)}%"` : n > 1 && l < 2 ? `style="--n:${n}"` : ''} class="${t} ${miss ? 'miss' : ''} ${p || zero ? 'pt' : ''} ${l === 2 ? 'jj' : l ? 'jl' : ''} ${on(i) && seg(e, 1) ? 'jr' : ''} ${om(i) ? 'om' : ''} ${d === today ? 'today' : ''} ${entry(h, d).n ? 'nt' : ''}" ${d > today ? 'disabled' : ''} aria-label="${fmt(d, {day: 'numeric', month: 'long'})}: ${{done: 'uspješno', part: 'djelomično', skip: 'preskočeno', fail: 'neuspješno', no: 'nije planirano'}[t] || (miss ? 'neuspješno' : 'nije označeno')}${p ? `, ${Math.round(p * 100)} % cilja` : ''}"><b>${z && !p ? z : +d.slice(8)}</b>${z && p ? `<u>${z}</u>` : ''}</button>`; }).join('')}</div>`;
 }
 const spOf = h => S.dp || today.slice(0, S.dm === 'y' ? 4 : 7);
 function dStat(h) {

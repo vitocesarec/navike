@@ -219,12 +219,12 @@ h1{font-size:28px}.btn{min-height:48px;font-size:16px;padding:0 18px}.fm .btn,.i
 
 /* kalendar navike: nizovi spojeni u traku, × neuspješno, strelica preskočeno */
 .cal{gap:8px 0;padding:12px 8px 14px;border:1px solid var(--line);border-radius:18px;font-size:16px}.cal em{padding:2px 0 4px;font-size:14px}.cal button{aspect-ratio:auto;max-width:none;max-height:none;width:100%;height:42px;border-radius:0;display:grid;place-items:center;isolation:isolate;background:none!important;box-shadow:none!important;color:var(--ink);opacity:1}
-.cal button::before{content:"";position:absolute;z-index:-1;inset:0 max(0px,calc(50% - 21px));border-radius:21px}.cal b{font-weight:500;display:grid;place-items:center;line-height:1.3}
-.cal button.done{color:var(--bg)}.cal .done b{font-weight:600}.cal .done::before{background:var(--c)}.cal .jl::before{left:-.5px;border-top-left-radius:0;border-bottom-left-radius:0}.cal .jr::before{right:-.5px;border-top-right-radius:0;border-bottom-right-radius:0}
+.cal button::before{content:"";position:absolute;pointer-events:none;z-index:-1;inset:0 max(0px,calc(50% - 21px));border-radius:21px}.cal b{font-weight:500;display:grid;place-items:center;line-height:1.3}
+.cal button.done{color:var(--bg)}.cal .done b{font-weight:600}.cal .done::before{background:var(--c)}.cal .done::before{right:calc(-100%*(var(--n,1) - 1) + max(0px,50% - 21px))}.cal .jj::before{display:none}.cal .jl::before{left:0;border-top-left-radius:0;border-bottom-left-radius:0}.cal .jr::before{right:calc(-100%*(var(--n,1) - 1));border-top-right-radius:0;border-bottom-right-radius:0}
 .cal .pt::before{background:linear-gradient(to top,color-mix(in srgb,var(--c) 52%,var(--bg)) var(--p),color-mix(in srgb,var(--c) 17%,var(--bg)) var(--p))}
 .cal b svg{width:24px;height:24px;stroke-width:2.6}.cal .skip b svg,.cal .skip u{color:var(--c)}.cal u{position:absolute;left:calc(50% + 8px);bottom:-4px;width:19px;height:19px;border-radius:50%;background:var(--bg);display:grid;place-items:center;text-decoration:none}.cal u svg{width:14px;height:14px;stroke-width:3.2}
 .cal button.no{color:var(--soft)}.cal button.om,.cal button:disabled{opacity:.36}.cal button.today{text-decoration:none}.cal .today b{font-weight:700;box-shadow:0 2px 0 currentColor}.cal .hd-on{outline-offset:-1px;border-radius:12px}
-.cal button.skip,.cal button.fail{color:var(--ink)}.cal button.om.done{opacity:1;color:var(--soft)}.cal .om.done::before{opacity:.34}.cal .om.jl::before{left:0}.cal .om.jr::before{right:0}
+.cal button.skip,.cal button.fail{color:var(--ink)}.cal button.om.done{opacity:1;color:var(--soft)}.cal .om.done::before{opacity:.34}
 @media(min-width:520px) and (max-width:759px){#dock .ds button{flex-basis:calc(100%/7)}}
 #dock .dr{width:min(46px,calc(100% - 6px))!important;height:auto!important;aspect-ratio:1}#dock .dr svg{width:100%;height:100%}
 /* pritisnut naslov sekcije: siva traka preko cijele širine dok je prst na njemu */

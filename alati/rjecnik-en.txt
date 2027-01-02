@@ -621,3 +621,4 @@ Bravo! Sve dnevne navike su gotove. = You did it. All daily habits are done.
 = bottom:
 = px;height:
 = on win
+= style="--n:
