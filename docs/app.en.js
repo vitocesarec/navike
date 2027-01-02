@@ -395,8 +395,11 @@ const sw = (a, h, i, t) => `<button tabindex="-1" data-a="${a}" data-id="${h.id}
 function row(h, d) {
   const e = entry(h, d), t = state(h, d), y = done(h, d), st = streaks(h), fut = d > today, lim = L(h), quit = QUIT(h), bad = t === 'fail', v = pVal(h, d, d), g = goalAt(h, d), tm = timer(), run = tm?.h === h.id && d === today;
   const A = auto(h, d), cf = ask(h, d), okd = e.s === 'ok', bits = [], full = !lim && !PER(h) && y, timed = TIMED(h) && d === today && !full;
-  if (quit) { const last = perf(h, h.start, today).cells.filter(c => c.t === 'fail').at(-1); bits.push(`<span>${ui('shield-check')}${st.cur} ${uw(h, st.cur)} without a slip</span>`); if (last) bits.push(`<span>last ${sd(last.s)}</span>`); }
-  else if (lim) bits.push(over(h, d) ? `<span class="red">${qty(h, v)}, ${qty(h, v - g)} over the limit</span>` : `<span>${qty(h, v)} of max ${qty(h, g)}</span>`);
+  if (lim) { // loše navike: ukupna uspješnost od početka, a kod granice s količinom i trenutačno stanje
+    const sc = perf(h, h.start, today).score;
+    if (!quit) bits.push(over(h, d) ? `<span class="red">${qty(h, v)}, ${qty(h, v - g)} over the limit</span>` : `<span>${qty(h, v)} of max ${qty(h, g)}</span>`);
+    if (sc != null) bits.push(`<span>${pct1(sc)} success</span>`);
+  }
   else if (!ONE(h)) bits.push(`<span>${h.unit === 'h' ? hm(v) : num(v)} / ${qty(h, g)}</span>`);
   if (okd) bits.push('<span>confirmed</span>'); else if (A && (lim || A !== 'fail')) bits.push(`<span class="${A === 'fail' ? 'red' : ''}">${{fail: 'not confirmed', skip: 'auto-skipped', done: 'auto-completed'}[A]}</span>`); else if (cf && d === today && !e.v && !e.s) bits.push('<span>waiting for confirmation</span>');
   if (lim && PER(h) && e.s === 'fail') bits.push('<span class="red">failed day</span>');
@@ -514,7 +517,7 @@ function progress() {
 }
 
 /* ---------- Popis navika ---------- */
-const VERZIJA = '1.14'; // povećaj pri svakoj objavi
+const VERZIJA = '1.15'; // povećaj pri svakoj objavi
 function manage() {
   const A = active(), R = all().filter(h => h.archived);
   return `<div class="top"><div><h1>Habits</h1><p>${A.length} ${pl(A.length, 'active habit', 'active habits', 'active habits')}</p></div><button class="btn p" data-a="new">${ui('plus')}New</button></div>${notice()}

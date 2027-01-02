@@ -215,7 +215,6 @@ Iznad granice = Over the limit
 granica = limit
 cilj = goal
 Cilj = Goal
-zadnji = last
 zadnji prije = last one
 zadnji danas = last one today
 Prosječna količina po danu = Average amount by day
