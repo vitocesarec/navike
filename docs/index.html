@@ -227,6 +227,8 @@ h1{font-size:28px}.btn{min-height:48px;font-size:16px;padding:0 18px}.fm .btn,.i
 .cal button.skip,.cal button.fail{color:var(--ink)}.cal button.om.done{opacity:1;color:var(--soft)}.cal .om.done::before{opacity:.34}.cal .om.jl::before{left:0}.cal .om.jr::before{right:0}
 @media(min-width:520px) and (max-width:759px){#dock .ds button{flex-basis:calc(100%/7)}}
 #dock .dr{width:min(46px,calc(100% - 6px))!important;height:auto!important;aspect-ratio:1}#dock .dr svg{width:100%;height:100%}
+/* pritisnut naslov sekcije: siva traka preko cijele širine dok je prst na njemu */
+.fh{position:relative;isolation:isolate}.fh::before{content:"";position:absolute;z-index:-1;inset:0 -16px;background:color-mix(in srgb,var(--ink) 11%,transparent);opacity:0;pointer-events:none}.dp .fh::before{inset:0 -18px}.fh.pr::before{opacity:1}.fh>button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}@media(min-width:760px){.fh::before{border-radius:12px}}
 </style>
 
 <dialog id="dlg"></dialog>

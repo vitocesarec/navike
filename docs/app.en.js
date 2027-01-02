@@ -515,7 +515,7 @@ function progress() {
 }
 
 /* ---------- Popis navika ---------- */
-const VERZIJA = '1.18'; // povećaj pri svakoj objavi
+const VERZIJA = '1.19'; // povećaj pri svakoj objavi
 const pauseBox = () => `<section class="sec"><h2>Pause</h2><p class="soft">${appFrom() ? `The whole app has been paused since ${sd(appFrom())}. When you resume, your habits return to Today.` : 'Pause the whole app, for example while you’re travelling or sick. All days are skipped and your averages and streaks stay.'}</p><div class="wrap"><button class="btn ${appFrom() ? 'p' : ''}" data-a="apz">${ui(appFrom() ? 'play' : 'pause')}${appFrom() ? 'Resume app' : 'Pause app'}</button></div></section>`;
 const pzFrom = h => `Since ${sd(h.pz.find(x => !x.b).a)}`;
 function manage() {
@@ -596,6 +596,12 @@ function detail() {
   <div class="dt">${ico(h)}<div><h2>${esc(h.name)}</h2><small>${esc(freqText(h))}</small></div></div>${ownPause(h) && !h.archived ? `<div class="pzb">${ui('pause')}<span><b>Paused</b><small>${pzFrom(h)}</small></span><button class="btn" data-a="pz" data-id="${h.id}">${ui('play')}Resume</button></div>` : h.archived ? '' : appBox()}${seg('dt', [['stat', 'Progress'], ['log', 'History'], ['notes', 'Notes'], ['info', 'About']], S.dt, 'Detail section')}${body}</div>`, h.id + S.dt);
 }
 
+// naslov sekcije je siv dok je prst na njemu; kratka odgoda da ne bljesne pri skrolanju
+document.addEventListener('pointerdown', e => {
+  const f = e.target.closest?.('.fh>[data-a=fold]')?.parentElement; if (!f) return;
+  const t = setTimeout(() => f.classList.add('pr'), 50), off = () => { clearTimeout(t); f.classList.remove('pr'); removeEventListener('pointerup', off); removeEventListener('pointercancel', off); };
+  addEventListener('pointerup', off); addEventListener('pointercancel', off);
+});
 // odabrani dan u donjoj traci dovedi u vidljivi dio kad se promijeni; stariji dani dodaju se pri klizanju
 let dkSel = '';
 function dkShow(force) {
@@ -884,7 +890,7 @@ const A = {
   tab: o => { S.tab = o.v; render(); }, dt: o => { S.dt = o.v; $('detail').scrollTop = 0; render(); }, ct: o => change(() => put('x_prefs', {ct: o.v})), dp: o => { S.dp = o.v; render(); }, dm: o => { S.dm = o.v; S.dp = ''; render(); },
   sort: () => { form = {k: 'sort'}; sortSheet(); }, sset: o => { const v = S.view; shut(); change(() => put('x_prefs', {[v]: o.v})); }, reorder: () => orderSheet(),
   odone: () => { const v = S.view; shut(); if (v !== 'navike') change(() => put('x_prefs', {[v]: 'order'})); },
-  fold: o => change(() => put('x_prefs', {cl: {[o.v]: o.n === '1'}})),
+  fold: o => { change(() => put('x_prefs', {cl: {[o.v]: o.n === '1'}})); requestAnimationFrame(() => [...document.querySelectorAll('.fh>[data-a=fold]')].find(e => e.dataset.v === o.v)?.parentElement.animate([{opacity: 1}, {opacity: 0}], {duration: 320, easing: 'ease-out', pseudoElement: '::before'})); }, // trag dodira polako nestane
   
   goal: o => o.v ? goalInfo(habit(o.id), o.v) : goalSheet(habit(o.id), ''), gedit: o => goalSheet(habit(o.id), o.v), gnext: o => goalSheet(habit(o.id), o.v, null, true), cele: o => { celeOff(); goalOpen(o.id, o.v); }, gpick: () => sheet(`<div class="fm">${head('For which habit?')}<div class="menu plain">${live().map(h => `<button data-a="goal" data-id="${h.id}" data-v="">${ico(h)}${esc(h.name)}</button>`).join('')}</div></div>`), gk: o => { form.v.k = o.v; goalSheet(habit(form.id), '', form.v); }, gm: o => { form.v.m = o.v; goalSheet(habit(form.id), '', form.v); },
   gdel: () => { const {id, v} = form, h = habit(id), old = h.gl[v.old]; shut(); change(() => put('h_' + id, {gl: {[v.old]: null}})); toast('Goal removed', () => change(() => put('h_' + id, {gl: {[v.old]: old}}))); },
