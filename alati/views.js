@@ -83,18 +83,21 @@ const goalTxt = (h, g, v) => g.m === 'qty' ? `${h.unit === 'h' ? hm(v) : num(v)}
 const works = (h, d) => PER(h) ? h.wd.includes(dow(d)) : due(h, d);
 // tempo do kraja razdoblja koje traje: ostatak raspoređen na preostale radne dane, s današnjim
 // g = {k: 'week' | 'month' | 'year', m, n}, v = dosadašnja vrijednost; prazno kad je cilj ispunjen ili nema smisla
-function pace(h, g, v) {
-  if (L(h) || g.k === 'total' || gOk(v, g.n)) return '';
+function paceOf(h, g, v) { // [koliko preostaje, kako to stići] ili null
+  if (L(h) || g.k === 'total' || gOk(v, g.n)) return null;
   const left = r4(g.n - v), e = add(gAdd(g, gS(g, today), 1), -1), W = []; for (let d = today; d <= e; d = add(d, 1)) if (works(h, d)) W.push(d);
-  const few = g.m === 'days' || ONE(h) || h.once || !TU(h) && (!h.unit || left <= W.length), now = few && (g.m === 'days' ? done(h, today) : !!entry(h, today).v), D1 = now ? W.filter(d => d > today) : W, k = D1.length;
-  const n = g.m === 'days' ? Math.ceil(left) : left, t = g.m === 'days' ? `još ${num(n)} ${pl(n, 'dan', 'dana', 'dana')}` : `još ${qty(h, n)}`, tom = add(today, 1);
-  if (!k) return today === e ? now ? `${t}, danas je zadnji dan` : `${t} danas` : tom === e ? `${t}, ostaje samo ${{6: 'nedjelja', 5: 'subota'}[dow(e)] || 'sutra'}` : `${t}, ostaju samo slobodni dani`;
-  if (k === 1 && D1[0] <= tom) return `${t} ${D1[0] === today ? 'danas' : 'sutra'}`;
-  if (few) return `${t}, ${pl(k, 'ostao', 'ostala', 'ostalo')} ${k} ${pl(k, 'dan', 'dana', 'dana')}`; // brojanje dana ili rijetka navika
+  const day = g.m === 'days' || h.once || ONE(h), few = day || !TU(h) && (!h.unit || left <= W.length), now = few && (g.m === 'days' ? done(h, today) : !!entry(h, today).v), D1 = now ? W.filter(d => d > today) : W, k = D1.length, tom = add(today, 1);
+  const n = g.m === 'days' ? Math.ceil(left) : left, t = g.m === 'days' ? `${num(n)} ${pl(n, 'dan', 'dana', 'dana')}` : qty(h, n);
+  if (!k) return [t, today === e ? now ? 'danas je zadnji dan' : 'još samo danas' : tom === e ? `ostaje samo ${dow(e) === 6 ? 'nedjelja' : 'sutra'}` : 'ostaju samo slobodni dani'];
+  if (day && n > k) return [t, `samo još ${k} ${pl(k, 'dan', 'dana', 'dana')}`];
+  if (k === 1 && D1[0] <= tom) return [t, D1[0] === today ? 'još samo danas' : 'još samo sutra'];
+  if (few) return [t, `još ${k} ${pl(k, 'dan', 'dana', 'dana')}`]; // brojanje dana ili rijetka navika
   const x = left / k, up = (x, s) => Math.ceil(x / s - 1e-9) * s, r = h.unit === 'h' ? up(x * 60, x * 60 > 20 ? 5 : 1) / 60 : h.unit === 'min' || x >= 10 ? up(x, 1) : up(x, .1);
-  return `${t}, ${qty(h, r)} dnevno`;
+  return [t, `oko ${qty(h, r)} dnevno`];
 }
-const basePace = h => PER(h) && !QUIT(h) ? pace(h, {k: MON(h) ? 'month' : 'week', m: 'qty', n: goalAt(h, today)}, pVal(h, today)) : '';
+const pace = (h, g, v) => { const p = paceOf(h, g, v); return p ? `preostalo ${p[0]}, ${p[1]}` : ''; };
+const baseG = h => ({k: MON(h) ? 'month' : 'week', m: 'qty', n: goalAt(h, today)});
+const basePace = h => PER(h) && !QUIT(h) ? pace(h, baseG(h), pVal(h, today)) : '';
 const goalBar = (h, g) => { const v = goalNow(h, g), p = v / g.n, ok = gOk(v, g.n); return `<div class="gl ${ok ? 'ok' : ''}"><div><span>${GT[g.k]}</span><b>${ok ? ui('circle-check') : ''}${pct1(p)}</b></div><div class="meter c"><i style="width:${Math.min(100, p * 100)}%"></i></div><small>${[goalTxt(h, g, v), pace(h, g, v)].filter(Boolean).join(' · ')}${g.k === 'total' && ok ? `, ispunjeno ${sd(goalHit(h, g), 1)}` : ''}${g.k === 'total' && g.from && g.from > h.start ? `, od ${sd(g.from, 1)}` : ''}</small></div>`; };
 /* Svi dani razdoblja, 60 u redu, obojeni po udjelu cilja. Jedan crtež s nekoliko putanja umjesto stotina elemenata. */
 function strip(h, cells) {
@@ -155,7 +158,6 @@ function row(h, d) {
   if (okd) bits.push('<span>potvrđeno</span>'); else if (A && (lim || A !== 'fail')) bits.push(`<span class="${A === 'fail' ? 'red' : ''}">${{fail: 'nije potvrđeno', skip: 'automatski preskočeno', done: 'automatski ispunjeno'}[A]}</span>`); else if (cf && d === today && !e.v && !e.s) bits.push('<span>čeka potvrdu</span>');
   if (lim && PER(h) && e.s === 'fail') bits.push('<span class="red">neuspješan dan</span>');
   if (PER(h) && e.v && !h.once) bits.push(`<span>${d === today ? 'danas' : 'taj dan'} ${qty(h, e.v)}</span>`);
-  if (d === today && basePace(h)) bits.push(`<span>${basePace(h)}</span>`);
   if (e.n) bits.push(`<span>${ui('sticky-note')}Bilješka</span>`);
   const on1 = h.once && e.v > 0, chk = ONE(h) || full || h.once, val = !chk && !quit && !timed && !!h.unit, face = run ? `<em class="tm">${clock(elapsed(tm))}</em>` : timed ? ui('timer') : quit ? ui(cf && e.s !== 'fail' ? 'check' : 'x') : chk ? ui('check') : val ? ui('plus') : '+' + stepText(h);
   const label = run ? 'Zaustavi i spremi mjerenje' : timed ? 'Pokreni mjerač' : quit ? (e.s === 'fail' ? 'Ukloni oznaku posrtaja' : okd ? 'Potvrđeno, promijeni' : cf ? 'Potvrdi uspješan dan' : 'Zabilježi posrtaj') : chk ? (y && !h.once || on1 ? 'Dovršeno, promijeni' : 'Označi dovršeno') : val ? 'Unesi količinu' : 'Dodaj ' + esc(qty(h, h.step));
@@ -217,11 +219,8 @@ function card(h, a, b) {
 }
 // Svi ciljevi na jednom mjestu: dodani ciljevi i osnovni cilj svake navike za razdoblje koje traje
 // Uspješnost po danima u tjednu. Dnevne navike: udio uspješnih dana; tjedne i mjesečne: udio dana s unosom; tjedne granice: prosječna količina
-const DNF = ['ponedjeljak', 'utorak', 'srijeda', 'četvrtak', 'petak', 'subota', 'nedjelja'];
-function dayBars(rows, f, mx, hi, lo) { // rows: [{n, v}] za pon do ned
-  const k = rows.map((r, i) => ({...r, i})).filter(r => r.n > 1 && !r.off), v = k.map(r => r.v), a = Math.max(...v), b = Math.min(...v), at = x => k.filter(r => Math.abs(r.v - x) < .005).map(r => DNF[r.i]), A = at(a), B = at(b);
-  const say = k.length > 2 && a - b > .04 * mx ? [A.length < 3 ? `${hi}: ${A.join(' i ')}` : '', B.length < 3 ? `${lo}: ${B.join(' i ')}` : ''].filter(Boolean).join('. ') : '';
-  return `${say ? `<p class="soft wds">${say}.</p>` : ''}<ul class="runs wk">${rows.map((r, i) => `<li><span>${DN[i]}</span><div><i style="width:${r.n ? Math.min(100, r.v / mx * 100) : 0}%"></i></div><b>${r.n && !(r.off && !r.v) ? f(r.v) : '–'}</b><em>${r.t || ''}</em></li>`).join('')}</ul>`;
+function dayBars(rows, f, mx) { // rows: [{n, v, t}] za pon do ned; stupac je to prozirniji što je manje popunjen
+  return `<ul class="runs wk">${rows.map((r, i) => { const p = r.n ? Math.min(1, r.v / mx) : 0; return `<li><span>${DN[i]}</span><div><i style="width:${p * 100}%;opacity:${Math.max(.25, p).toFixed(2)}"></i></div><b>${r.n && !(r.off && !r.v) ? f(r.v) : '–'}</b><em>${r.t || ''}</em></li>`; }).join('')}</ul>`;
 }
 function weekdays(h, a, b) {
   const R = DN.map(() => ({n: 0, k: 0, v: 0})), amt = PER(h) && L(h);
@@ -229,7 +228,7 @@ function weekdays(h, a, b) {
   else for (const c of perf(h, a, b).cells) { if (!['done', 'part', 'fail'].includes(c.t)) continue; const r = R[dow(c.s)]; r.n++; r.k += +(c.t === 'done'); }
   if (PER(h) && !amt) R.forEach((r, i) => { r.off = !h.wd.includes(i); });
   R.forEach(r => { r.v = r.n ? r.k / r.n : 0; r.t = amt || !r.n ? '' : r.off && !r.k ? 'slobodno' : `${r.k} od ${r.n}`; });
-  return `<p class="soft">${amt ? 'Prosječna količina po danu' : PER(h) ? 'Koliko često nešto upišeš taj dan' : QUIT(h) ? 'Dani bez posrtaja' : L(h) ? 'Dani unutar granice' : 'Dani s ispunjenim ciljem'}</p>` + dayBars(R, amt ? x => qty(h, h.unit === 'h' ? x : Math.round(x * 10) / 10) : pct1, amt ? Math.max(...R.map(r => r.v), .01) : 1, amt ? 'Najviše' : 'Najbolje', amt ? 'Najmanje' : 'Najslabije');
+  return `<p class="soft">${amt ? 'Prosječna količina po danu' : PER(h) ? 'Koliko često nešto upišeš taj dan' : QUIT(h) ? 'Dani bez posrtaja' : L(h) ? 'Dani unutar granice' : 'Dani s ispunjenim ciljem'}</p>` + dayBars(R, amt ? x => qty(h, h.unit === 'h' ? x : Math.round(x * 10) / 10) : pct1, amt ? Math.max(...R.map(r => r.v), .01) : 1);
 }
 function goalsView() {
   const H = active(), A = H.flatMap(h => goalsOf(h).map(([id, g]) => ({h, id, g, p: goalNow(h, g) / g.n}))).sort((x, y) => (x.p >= 1) - (y.p >= 1) || y.p - x.p), ok = A.filter(x => x.p >= 1).length;
@@ -255,7 +254,7 @@ function progress() {
     return head + (daily.length ? `${heat(a, b, d => { const s = ds(d); return s.p ? [`color-mix(in srgb,var(--blue) ${Math.round(20 + s.p * 80)}%,var(--fill))`, `${s.k} od ${s.n}`] : ['', s.n ? `0 od ${s.n}` : 'bez navika']; }, 'hg', 6)}
     <article class="card c0"><div class="cs"><div><small>Prosječni dnevni rezultat</small><strong>${avg == null ? '–' : pct1(avg)}</strong>${trend(avg, pv, true, pct1)}</div>${spark(squeeze(sc.map(x => x[1].p)))}</div>
     ${sc.length ? `<div class="stack3" role="img" aria-label="${w} savršenih, ${part} djelomičnih, ${z} praznih dana">${[['a', w], ['b', part], ['c', z]].filter(x => x[1]).map(([c, n]) => `<i class="${c}" style="flex:${n}"></i>`).join('')}</div><div class="leg"><span><i class="a"></i>${w} ${pl(w, 'savršen dan', 'savršena dana', 'savršenih dana')}</span><span><i class="b"></i>${part} ${pl(part, 'djelomičan', 'djelomična', 'djelomičnih')}</span><span><i class="c"></i>${z} bez unosa</span></div>` : ''}</article>` : '')
-    + (sc.length > 6 ? fold('gw', 'Po danima u tjednu', (docs.x_prefs?.cl?.gw ?? true) ? '' : `<article class="card c0"><small>Prosječni dnevni rezultat</small>${dayBars(DN.map((_, i) => { const l = sc.filter(([d]) => dow(d) === i); return {n: l.length, v: l.length ? l.reduce((t, [, s]) => t + s.p, 0) / l.length : 0, t: l.length ? `${l.length} ${pl(l.length, 'dan', 'dana', 'dana')}` : ''}; }), pct1, 1, 'Najbolje', 'Najslabije')}</article>`, '', true) : '')
+    + (sc.length > 6 ? fold('gw', 'Po danima u tjednu', (docs.x_prefs?.cl?.gw ?? true) ? '' : `<article class="card c0"><small>Prosječni dnevni rezultat</small>${dayBars(DN.map((_, i) => { const l = sc.filter(([d]) => dow(d) === i); return {n: l.length, v: l.length ? l.reduce((t, [, s]) => t + s.p, 0) / l.length : 0, t: l.length ? `${l.length} ${pl(l.length, 'dan', 'dana', 'dana')}` : ''}; }), pct1, 1)}</article>`, '', true) : '')
     + gsel + (goals.length ? fold('pg', 'Tjedne i mjesečne navike', `<div class="cards">${ord(goals).map(h => card(h, a, b)).join('')}</div>`) : '') + (daily.length ? fold('ph', 'Dnevne navike', `<div class="cards">${ord(daily).map(h => card(h, a, b)).join('')}</div>`) : '');
   }
   // loše navike: dan je čist ako nijedna dnevna granica ni prekid nisu prekršeni
@@ -272,7 +271,7 @@ function progress() {
 }
 
 /* ---------- Popis navika ---------- */
-const VERZIJA = '1.13'; // povećaj pri svakoj objavi
+const VERZIJA = '1.14'; // povećaj pri svakoj objavi
 function manage() {
   const A = active(), R = all().filter(h => h.archived);
   return `<div class="top"><div><h1>Navike</h1><p>${A.length} ${pl(A.length, 'aktivna navika', 'aktivne navike', 'aktivnih navika')}</p></div><button class="btn p" data-a="new">${ui('plus')}Nova</button></div>${notice()}
@@ -314,7 +313,8 @@ function dStat(h) {
   const cells = perf(h, h.start, today).cells.filter(c => c.t !== 'no'), l7 = cells.slice(-7), r = QUIT(h) ? 0 : Math.min(1, v / (g || 1)), days = n => `${n} ${uw(h, n)}`;
   const hero = `<div class="hero"><div><b>${st.cur}</b><span>${uw(h, st.cur)} ${QUIT(h) ? 'bez posrtaja' : L(h) ? 'bez prekoračenja' : 'u nizu'}</span></div><div class="l7">${l7.map(c => `<i title="${span(h, c.s)}" class="${L(h) && c.t === 'fail' ? 'rd' : ''}"><u style="width:${L(h) ? c.t === 'fail' ? 0 : 100 : c.r * 100}%"></u></i>`).join('')}</div><small>${l7.length ? sd(l7[0].s) : ''}<span>najdulji niz ${days(st.best.n)}</span></small></div>`;
   const now = quit ? tile('Dana bez posrtaja', p.ok, p.score == null ? '' : pct1(p.score)) : tile(MON(h) ? 'Ovaj mjesec' : PER(h) ? 'Ovaj tjedan' : 'Danas', L(h) ? qty(h, v) : pct1(r), L(h) ? `od najviše ${qty(h, g)}` : `${h.unit === 'h' ? hm(v) : num(v)} od ${qty(h, g)}`, `<div class="meter c"><i class="${over(h, today) ? 'rd' : ''}" style="width:${r * 100}%"></i></div>`);
-  const tiles = `<div class="tiles">${now}${PER(h) && !L(h) ? tile('Neuspješno', dn(fd(a, b)), dlt(fd(a, b), fd(pa, pb), false)) : tile(L(h) ? quit ? 'Posrtaji' : 'Iznad granice' : 'Neuspješno', days(p.fails), dlt(p.fails, q.fails, false))}${PER(h) ? tile('Aktivnih dana', act(a, b), dlt(act(a, b), act(pa, pb), L(h) ? null : true)) : tile('Preskočeno', days(p.skips), dlt(p.skips, q.skips))}${quit ? tile('Praćeno', days(p.len), '') : tile('Ukupno', qty(h, sumIn(h, a, b)), dlt(sumIn(h, a, b), sumIn(h, pa, pb), !L(h), x => qty(h, x)))}</div>`;
+  const left = PER(h) && !QUIT(h) ? paceOf(h, baseG(h), v) : null;
+  const tiles = `<div class="tiles">${left ? tile(MON(h) ? 'Preostalo ovaj mjesec' : 'Preostalo ovaj tjedan', left[0], cap(left[1])).replace('<div>', '<div class="wide">') : ''}${now}${PER(h) && !L(h) ? tile('Neuspješno', dn(fd(a, b)), dlt(fd(a, b), fd(pa, pb), false)) : tile(L(h) ? quit ? 'Posrtaji' : 'Iznad granice' : 'Neuspješno', days(p.fails), dlt(p.fails, q.fails, false))}${PER(h) ? tile('Aktivnih dana', act(a, b), dlt(act(a, b), act(pa, pb), L(h) ? null : true)) : tile('Preskočeno', days(p.skips), dlt(p.skips, q.skips))}${quit ? tile('Praćeno', days(p.len), '') : tile('Ukupno', qty(h, sumIn(h, a, b)), dlt(sumIn(h, a, b), sumIn(h, pa, pb), !L(h), x => qty(h, x)))}</div>`;
   const cal = dm === 't' ? heat(h.start, today, d => dayCell(h, d), 'hdt') : pager('cal', calPage(h, dm, sp));
   const [, n, s0, nx, lb] = bucket[ctOf()], B = []; for (let x = s0(h.start), k = 0; x <= today; x = nx(x, 1)) { const e = add(nx(x, 1), -1), a1 = x < h.start ? h.start : x, e1 = e > today ? today : e; B.push([x, quit ? perf(h, a1, e1).ok : sumV(h, a1, e1)]); } if (B.length > n) B.splice(0, B.length - n);
   const on = B.filter(x => x[1] != null), mx = Math.max(...on.map(x => x[1]), .01), av = on.reduce((t, x) => t + x[1], 0) / (on.length || 1), cmp = x => h.unit === 'h' ? num(Math.round(x * 10) / 10) : mx >= 10000 ? num(Math.round(x / 100) / 10) + 'k' : num(Math.round(x * 10) / 10);

@@ -71,3 +71,4 @@ h1{font-size:26px;letter-spacing:0;line-height:1.2}.top p{font-size:16px}
 #hform .seg button{padding-left:4px;padding-right:4px}
 .hc .cs{align-items:center;margin-bottom:14px}.hc .spark{width:44%}.hc .cf{margin-top:14px}.hc .pb{width:100%;max-width:none;height:56px}.hc svg.strip{display:block;width:100%;height:auto;margin:0;max-width:640px}
 .strip .q0{fill:color-mix(in srgb,var(--c) 13%,var(--card))}.strip .q1{fill:color-mix(in srgb,var(--c) 32%,var(--card))}.strip .q2{fill:color-mix(in srgb,var(--c) 46%,var(--card))}.strip .q3{fill:color-mix(in srgb,var(--c) 60%,var(--card))}.strip .q4{fill:color-mix(in srgb,var(--c) 74%,var(--card))}.strip .q5{fill:var(--c)}.strip path.rd{fill:var(--red)}.strip .s{fill:var(--soft);opacity:.7}
+.tiles .wide{grid-column:1/-1}
