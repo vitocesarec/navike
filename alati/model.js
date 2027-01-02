@@ -36,7 +36,7 @@ const pVal = (h, d, until) => { const s = pS(h, d); if (!PER(h)) return entry(h,
 const over = (h, d) => L(h) && pVal(h, d, d) > goalAt(h, d) + .01;
 const met = (h, d, until) => pVal(h, d, until) >= goalAt(h, d) - .01;
 /* Kraj dana (za tjedne i mjesečne: kraj razdoblja) kad cilj nije ispunjen, odnosno kad za lošu naviku ništa nije upisano:
-   fail = neispunjeno, skip = preskočeno, done = ispunjeno. Računa se pri prikazu, unosi se ne mijenjaju.
+   fail = neuspješno, skip = preskočeno, done = ispunjeno. Računa se pri prikazu, unosi se ne mijenjaju.
    Oznaka 'ok' u unosu znači ručno potvrđen uspješan dan loše navike. */
 const endDef = k => k === 'limit' ? 'done' : 'fail';
 const endAt = (h, d) => h.eh.findLast(x => x.d <= d)?.v ?? endDef(h.kind);
@@ -45,7 +45,9 @@ const ask = (h, d) => L(h) && endAt(h, pE(h, pS(h, d))) !== 'done'; // loša nav
 const auto = (h, d) => PER(h) || d >= today || !due(h, d) || entry(h, d).s || (L(h) ? entry(h, d).v || !ask(h, d) : met(h, d)) ? '' : endAt(h, d);
 const won = (h, d) => done(h, d) || auto(h, d) === 'done';
 const done = (h, d) => { const e = entry(h, d); return mark(e) ? false : L(h) ? !auto(h, d) && d >= h.start && d <= today && !over(h, d) : PER(h) ? e.v > 0 : met(h, d); };
-const frac = (h, d) => mark(entry(h, d)) || QUIT(h) ? 0 : Math.min(1, pVal(h, d, d) / (goalAt(h, d) || 1));
+// neuspješan dan s dijelom količine i dalje vrijedi toliko koliko je napravljeno; puna količina uz oznaku neuspjeha vrijedi 0
+const failR = (v, g) => v < g - .01 ? v / (g || 1) : 0;
+const frac = (h, d) => mark(entry(h, d)) === 'fail' && !PER(h) && !L(h) ? failR(entry(h, d).v || 0, goalAt(h, d)) : mark(entry(h, d)) || QUIT(h) ? 0 : Math.min(1, pVal(h, d, d) / (goalAt(h, d) || 1));
 const due = (h, d) => d >= h.start && (h.freq.t !== 'days' || h.freq.days.includes(dow(d)));
 const state = (h, d) => { const e = entry(h, d), a = auto(h, d); return mark(e) || (over(h, d) ? 'fail' : a && (L(h) || a !== 'fail') ? a : L(h) && !PER(h) && d === today && !e.v && !e.s && ask(h, d) ? '' : done(h, d) ? 'done' : e.v > 0 ? 'part' : due(h, d) ? '' : 'no'); };
 
@@ -65,7 +67,7 @@ const perf = (h, a, b) => memo(`p${h.id}${a}${b}`, () => {
     if (!open && !e.s && (L(h) ? !v && ask(h, s) && !(PER(h) && okIn(h, s, pE(h, s))) : !ok)) { // kraj dana bez ispunjenja
       const x = endAt(h, pE(h, s)); if (x === 'skip') { o.skips++; o.cells.push({s, v, g, r: 0, t: 'skip'}); continue; } if (x === 'done') ok = true; else if (L(h)) { bad = true; ok = false; }
     }
-    const r = L(h) || ok ? +ok : e.s ? 0 : Math.min(1, v / (g || 1));
+    const r = L(h) || ok ? +ok : e.s ? e.s === 'fail' ? failR(v, g) : 0 : Math.min(1, v / (g || 1));
     if (bad && L(h)) o.over++;
     o.cells.push({s, v, g, r, open, t: ok ? L(h) && open ? 'open' : 'done' : open && !bad ? 'open' : v && !L(h) ? 'part' : 'fail'});
     if (open && (L(h) ? !bad : !ok && e.s !== 'fail')) continue;

@@ -358,8 +358,9 @@ const syncBox = () => { if (!Y) return ''; const y = Y.get(), off = y.status ===
 // Font i veličina vrijede za ovaj uređaj i čitaju se prije prvog crtanja (index.html)
 const FONTS = [['Onest', 'Onest'], ['Inter', 'Inter'], ['Manrope', 'Manrope'], ['Nunito', 'Nunito'], ['Quicksand', 'Quicksand'], ['Rubik', 'Rubik'], ['Space Grotesk', 'Space Grotesk'], ['Lora', 'Lora'], ['system-ui', 'Font uređaja']], SIZES = [['0.9', 'Mala'], ['1', 'Srednja'], ['1.1', 'Velika'], ['1.2', 'Najveća']];
 const mine = (k, L, d) => { try { const f = localStorage['navike.' + k]; return L.some(x => x[0] === f) ? f : d; } catch { return d; } }, keep = (k, v, d) => { try { v === d ? localStorage.removeItem('navike.' + k) : localStorage['navike.' + k] = v; } catch {} };
+const langNow = () => mine('jezik', [['hr'], ['en']], 'hr');
 const fontNow = () => mine('font', FONTS, 'Onest'), sizeNow = () => mine('velicina', SIZES, '1');
-const lookBox = () => `<section class="sec look"><h2>Izgled</h2><p class="soft">Vrijedi samo na ovom uređaju.</p><div class="wrap"><button class="btn" data-a="font">${ui('type')}Font: ${FONTS.find(x => x[0] === fontNow())[1]}</button></div>${window.RITAM_APP === 'pc' ? '<p class="soft" style="margin-top:12px">Veličinu na računalu mijenjaš tipkama Ctrl i + ili Ctrl i −.</p>' : `<div class="lb">Veličina${seg('size', SIZES, sizeNow(), 'Veličina prikaza')}</div>`}</section>`;
+const lookBox = () => `<section class="sec look"><h2>Izgled</h2><p class="soft">Vrijedi samo na ovom uređaju.</p><div class="wrap"><button class="btn" data-a="font">${ui('type')}Font: ${FONTS.find(x => x[0] === fontNow())[1]}</button></div>${window.RITAM_APP === 'pc' ? '<p class="soft" style="margin-top:12px">Veličinu na računalu mijenjaš tipkama Ctrl i + ili Ctrl i −.</p>' : `<div class="lb">Veličina${seg('size', SIZES, sizeNow(), 'Veličina prikaza')}</div>`}<div class="lb">Jezik${seg('lang', [['hr', 'Hrvatski'], ['en', 'English']], langNow(), 'Jezik')}</div></section>`;
 function fontSheet() {
   const c = fontNow();
   sheet(`<div class="fm">${head('Odaberi font')}<div class="menu plain fonts">${FONTS.map(([k, n], i) => `<button data-a="fonts" data-v="${k}" aria-pressed="${k === c}" style="font-family:${k},system-ui,sans-serif"><span><b>${n}${i ? '' : ' (zadano)'}</b><small>Čitanje 2.500 mL, još 3 dana</small></span>${k === c ? ui('check') : ''}</button>`).join('')}</div></div>`);
@@ -399,6 +400,7 @@ r("  shut,\n","""  shut,
   ldel: o => { const h = habit(o.id), e = entry(h, o.d); closeRow(); if (o.i === 's') return log(h, o.d, {s: ''}, 'Oznaka je uklonjena'); const l = logs(e), x = l.find(y => y.i === +o.i); if (!x) return; log(h, o.d, {v: r4((e.v || 0) - x.v), e: packLogs(l.filter(y => y !== x))}, `Obrisano: ${qty(h, x.v)}${x.t ? ' u ' + x.t : ''}`); },
   'd-skip': o => log(habit(o.id), o.d, {s: 'skip'}, 'Preskočeno'), 'd-fail': o => log(habit(o.id), o.d, {s: 'fail'}, QUIT(habit(o.id)) ? 'Posrtaj je zabilježen' : 'Označeno kao neuspjelo'), 'd-clear': o => log(habit(o.id), o.d, {v: 0, s: ''}, 'Dan je očišćen'),
   font: () => fontSheet(), fonts: o => { keep('font', o.v, 'Onest'); document.documentElement.style.setProperty('--font', o.v); shut(); render(); toast(`Font: ${FONTS.find(x => x[0] === o.v)[1]}`); },
+  lang: o => { if (o.v === langNow()) return; keep('jezik', o.v, 'hr'); try { sessionStorage.navikeJezik = '1'; } catch {} location.reload(); },
   size: o => { keep('velicina', o.v, '1'); navikeMjerilo(+o.v, true); render(); setTimeout(() => document.querySelector('.look')?.scrollIntoView({block: 'center'}), 60); },
   dayh: () => daySheet(), dayhs: o => { shut(); change(() => put('x_dan', {h: +o.v})); toast(`Novi dan počinje u ${hh(dayH)}`); },
   pinfp: async () => { const on = NavikePin.fp(), ok = await NavikePin.fpSet(!on), nm = RITAM_APP === 'pc' ? 'Windows Hello' : 'Otisak prsta'; render(); toast(!ok ? `${nm} nije uključen. Pokušaj ponovno.` : `${nm} je ${on ? 'isključen' : 'uključen'}`); },
@@ -428,6 +430,9 @@ if (PWA) {
 r("const tick = () => { const n = now(); if (n !== today) { const was = S.date === today; today = n; if (was) S.date = n; cache = {}; render(); } };","const tick = () => { if (newDay()) render(); };")
 r("function rebuild() {","// prijelaz na novi dan ili pomak početka dana\nfunction newDay() { const n = now(); if (n === today) return false; if (S.date === today) S.date = n; today = n; cache = {}; return true; }\nfunction rebuild() {")
 r("l_[a-z0-9]+_\\d{4})$/.test(k)","l_[a-z0-9]+_\\d{4}|x_dan)$/.test(k)")
+# kartice u Napretku: glatki mali graf desno, s ispunom
+r('<path d="M3,${h - 1}H${w - 3}" stroke="var(--line)"/><path d="${p}"','<path d="${p}L${x(vals.length - 1)},${h}L3,${h}Z" fill="${c}" opacity=".13"/><path d="${p}"')
+s=s.replace("'Nije uspjelo'","'Neuspješno'").replace("'Označeno kao neuspjelo'","'Označeno kao neuspješno'")
 # kraj dana
 r("  allp: () =>","  endp: o => { form.v.end = o.v; redraw(o); }, endall: () => { form.v.endAll = !form.v.endAll; redraw({}); },\n  'm-ok': o => { shut(); log(habit(o.id), S.date, {s: 'ok'}, 'Uspješan dan'); }, 'd-ok': o => log(habit(o.id), o.d, {s: 'ok'}, 'Uspješan dan'),\n  allp: () =>")
 r("v.freq.t = 'day'; } v.kind = o.v;","v.freq.t = 'day'; delete v.end; delete v.endAll; } v.kind = o.v;")
@@ -440,8 +445,8 @@ r("const wdOf = v =>",'''// Što se računa kad razdoblje završi bez ispunjenja
 const endOf = (v, o = form.id && habit(form.id)) => o && o.kind === (v.kind || 'build') ? endAt(o, today) : endDef(v.kind);
 function endBox(v) {
   const lim = v.kind === 'limit', quit = lim && !toNum(String(v.goal)), i = quit ? 0 : ['sum', 'month'].indexOf(v.freq.t) + 1, was = endOf(v), c = v.end ?? was, n = ['dan', 'tjedan', 'mjesec'][i];
-  const L_ = lim ? [['done', 'Uspješno'], ['skip', 'Preskočeno'], ['fail', 'Neuspješno']] : [['fail', 'Neispunjeno'], ['skip', 'Preskočeno'], ['done', 'Ispunjeno']];
-  const say = lim ? {done: `${cap(n)} je uspješan dok ne ${quit ? 'zabilježiš posrtaj' : 'prijeđeš granicu'}, ne moraš ništa potvrđivati.`, skip: `${cap(n)} bez unosa ili potvrde ne ulazi u uspješnost.`, fail: `Uspješan ${n} moraš potvrditi ${quit ? 'kvačicom' : 'unosom ili povlačenjem udesno'}.`} : {fail: `${cap(n)} se računa kao neispunjen i prekida niz.`, skip: `${cap(n)} ne ulazi u uspješnost, a niz ostaje.`, done: `${cap(n)} se računa kao ispunjen i bez tvog unosa.`};
+  const L_ = lim ? [['done', 'Uspješno'], ['skip', 'Preskočeno'], ['fail', 'Neuspješno']] : [['fail', 'Neuspješno'], ['skip', 'Preskočeno'], ['done', 'Ispunjeno']];
+  const say = lim ? {done: `${cap(n)} je uspješan dok ne ${quit ? 'zabilježiš posrtaj' : 'prijeđeš granicu'}, ne moraš ništa potvrđivati.`, skip: `${cap(n)} bez unosa ili potvrde ne ulazi u uspješnost.`, fail: `Uspješan ${n} moraš potvrditi ${quit ? 'kvačicom' : 'unosom ili povlačenjem udesno'}.`} : {fail: `${cap(n)} se računa kao neuspješan i prekida niz.`, skip: `${cap(n)} ne ulazi u uspješnost, a niz ostaje.`, done: `${cap(n)} se računa kao ispunjen i bez tvog unosa.`};
   return `<div class="lb">Ako do kraja ${['dana', 'tjedna', 'mjeseca'][i]} ${lim ? 'ništa ne upišeš' : 'nije ispunjeno'}<div class="seg" role="group">${L_.map(([k, t]) => `<button type="button" data-a="endp" data-v="${k}" aria-pressed="${k === c}">${t}</button>`).join('')}</div><p class="soft" style="font-weight:400">${say[c]}</p>${form.id && c !== was ? `<button type="button" class="chk" data-a="endall" role="checkbox" aria-checked="${!!v.endAll}"><span>${v.endAll ? ui('check') : ''}</span>Vrijedi i za prošle dane</button>` : ''}</div>`;
 }
 // promjena vrijedi od danas, osim ako je odabrano da vrijedi i unatrag
