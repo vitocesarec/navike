@@ -46,7 +46,7 @@ r("  range: o => { S.range = +o.n; render(); },","""  gday: o => { S.date = o.d;
   sort: () => { form = {k: 'sort'}; sortSheet(); }, sset: o => { const v = S.view; shut(); change(() => put('x_prefs', {[v]: o.v})); }, reorder: () => orderSheet(),
   odone: () => { const v = S.view; shut(); if (v !== 'navike') change(() => put('x_prefs', {[v]: 'order'})); },
   fold: o => change(() => put('x_prefs', {cl: {[o.v]: o.n === '1'}})),
-  gs: o => change(() => put('x_prefs', {gs: o.v})), pt: o => { $('gcap').textContent = o.v; },
+  
   goal: o => o.v ? goalInfo(habit(o.id), o.v) : goalSheet(habit(o.id), ''), gedit: o => goalSheet(habit(o.id), o.v), gnext: o => goalSheet(habit(o.id), o.v, null, true), cele: o => { celeOff(); goalOpen(o.id, o.v); }, gpick: () => sheet(`<div class="fm">${head('Za koju naviku?')}<div class="menu plain">${live().map(h => `<button data-a="goal" data-id="${h.id}" data-v="">${ico(h)}${esc(h.name)}</button>`).join('')}</div></div>`), gk: o => { form.v.k = o.v; goalSheet(habit(form.id), '', form.v); }, gm: o => { form.v.m = o.v; goalSheet(habit(form.id), '', form.v); },
   gdel: () => { const {id, v} = form, h = habit(id), old = h.gl[v.old]; shut(); change(() => put('h_' + id, {gl: {[v.old]: null}})); toast('Cilj je uklonjen', () => change(() => put('h_' + id, {gl: {[v.old]: old}}))); },
   per: () => { form = {k: 'per', v: {k: S.per.k === 'month' || S.per.k === 'year' ? S.per.k : 'days'}}; perSheet(); },
@@ -439,6 +439,19 @@ s=s.replace("if (S.view === 'navike') render()","if (S.view === 'postavke') rend
 # traka s danima
 r("  const t = $('detail').scrollTop; detail();","  paint('dock', dock(), S.view);\n  const t = $('detail').scrollTop; detail();")
 r("'#side,#main,#detail,#tabs'","'#side,#main,#detail,#tabs,#dock'")
+r("  if (k && !$('dlg').open && keyOf(document.activeElement) !== k)","  dkShow(sk.dani == null);\n  if (k && !$('dlg').open && keyOf(document.activeElement) !== k)")
+r("if (o.v === 'danas' && S.view === 'danas') S.date = today; go(o.v);","if (o.v === 'danas' && S.view === 'danas') { S.date = today; const w = document.querySelector('#dock .ds'); if (w) w.scrollLeft = 0; } go(o.v);")
+r("const keyOf = e =>",'''// odabrani dan u donjoj traci dovedi u vidljivi dio kad se promijeni; stariji dani dodaju se pri klizanju
+let dkSel = '';
+function dkShow(force) {
+  const w = document.querySelector('#dock .ds'), c = w?.querySelector('[aria-current]'); if (!c || !force && dkSel === S.date) return; dkSel = S.date;
+  const a = w.getBoundingClientRect(), b = c.getBoundingClientRect(); if (b.left < a.left - 2) w.scrollLeft += b.left - a.left - b.width; else if (b.right > a.right + 2) w.scrollLeft += b.right - a.right;
+}
+document.addEventListener('scroll', e => {
+  const w = e.target; if (!w.classList?.contains('ds') || w.scrollWidth + w.scrollLeft - w.clientWidth > 900) return;
+  const n = w.childElementCount, m = Math.min(dkMax(), n + DKSTEP); if (m > n) { S.dk = m; w.insertAdjacentHTML('beforeend', dkDays(n, m)); }
+}, true);
+const keyOf = e =>''')
 # dovršena navika: traka preko dana s brojem preostalih, krugom dana i crtom u bojama
 r("  const t = $('toast'); t.textContent = '';","  const t = $('toast'); t.textContent = ''; t.style.cssText = '';")
 r("function sheet(html) {",'''function cheer(undo) {
